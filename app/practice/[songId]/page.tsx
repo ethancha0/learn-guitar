@@ -1,13 +1,13 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   addImportedSong,
   useSongById,
 } from "@/features/library/data/songStore";
 import { hydrateSupabaseSong } from "@/features/library/data/supabaseSongStore";
+import { Message } from "@/components/ui/Message";
 import { PracticeStage } from "@/features/practice/components/PracticeStage";
 
 export default function PracticePage({
@@ -65,47 +65,27 @@ export default function PracticePage({
   }, [accountChecked, hydrated, song?.tabData, songId]);
 
   if (!song || !song.tabData) {
-    if (!hydrated) {
-      return <PracticeLoading text="Loading song…" />;
-    }
-    if (checkingAccount || !accountChecked) {
-      return <PracticeLoading text="Loading account song…" />;
+    if (!hydrated || checkingAccount || !accountChecked) {
+      return <Message title="Loading song…" />;
     }
     if (accountLoadError) {
-      return <PracticeError message={accountLoadError} />;
+      return (
+        <Message
+          title="Could not open practice"
+          detail={accountLoadError}
+          backToLibrary
+        />
+      );
     }
     if (!song) notFound();
     return (
-      <PracticeError message="This song has no tab imported yet — open it in the player and import one first." />
+      <Message
+        title="No tab yet"
+        detail="Import this song again with a Guitar Pro or PowerTab file to practice it."
+        backToLibrary
+      />
     );
   }
 
   return <PracticeStage songId={songId} song={song} tabData={song.tabData} />;
-}
-
-function PracticeLoading({ text }: { text: string }) {
-  return (
-    <div className="flex flex-1 items-center justify-center font-display text-[15px] italic text-ink-muted">
-      {text}
-    </div>
-  );
-}
-
-function PracticeError({ message }: { message: string }) {
-  return (
-    <div className="flex flex-1 items-center justify-center px-4 text-center">
-      <div className="max-w-md rounded-sm border border-accent bg-accent-wash p-5 text-left">
-        <p className="font-mono text-[9.5px] uppercase tracking-label text-accent">
-          Could not open rhythm practice
-        </p>
-        <p className="mt-2 font-display text-[15px] italic text-ink">{message}</p>
-        <Link
-          href="/library"
-          className="mt-4 inline-flex border-b border-ink font-mono text-[11px] uppercase tracking-button text-ink"
-        >
-          Back to library
-        </Link>
-      </div>
-    </div>
-  );
 }

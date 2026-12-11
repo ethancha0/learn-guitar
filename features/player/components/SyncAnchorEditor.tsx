@@ -163,18 +163,18 @@ export function SyncAnchorEditor({
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-sm border border-rule bg-paper-raised p-4">
+    <div className="flex flex-col gap-3 rounded-md border border-rule bg-paper-raised p-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 text-sm font-semibold text-zinc-200">
+        <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
           <Anchor className="h-4 w-4 text-accent" />
           Manual anchors
         </h2>
-        <span className="text-[11px] text-zinc-500">
+        <span className="text-xs text-ink-muted">
           {displayAnchors.length} anchor{displayAnchors.length === 1 ? "" : "s"}
         </span>
       </div>
 
-      <p className="text-[11px] leading-snug text-zinc-500">
+      <p className="text-xs leading-snug text-ink-muted">
         Use the score row above: click a note, then Shift+click an onset peak.
         Drag red numbered anchors on the top rail to fine-tune. Anchors apply
         instantly without re-running DTW.
@@ -183,7 +183,7 @@ export function SyncAnchorEditor({
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
-          variant="outline"
+          variant="secondary"
           disabled={selectedScoreTime == null}
           onClick={placeAnchorAtPlayhead}
         >
@@ -192,7 +192,7 @@ export function SyncAnchorEditor({
         </Button>
         <Button
           size="sm"
-          variant="outline"
+          variant="secondary"
           onClick={suggestAnchors}
           disabled={!syncMap?.diagnostics?.suspectRegions?.length}
         >
@@ -206,7 +206,7 @@ export function SyncAnchorEditor({
         )}
         <Button
           size="sm"
-          variant="outline"
+          variant="secondary"
           onClick={handleRunDtw}
           disabled={dtwRunning || !tabData || !audioBlob}
         >
@@ -219,7 +219,7 @@ export function SyncAnchorEditor({
 
       {displayAnchors.length > 0 && (
         <table className="w-full text-left text-xs">
-          <thead className="text-zinc-500">
+          <thead className="text-ink-muted">
             <tr>
               <th className="py-1 pr-2">Score</th>
               <th className="py-1 pr-2">Audio</th>
@@ -228,7 +228,7 @@ export function SyncAnchorEditor({
               <th className="py-1" />
             </tr>
           </thead>
-          <tbody className="tabular-nums text-zinc-300">
+          <tbody className="tabular-nums text-ink-muted">
             {displayAnchors.map((a) => {
               const landed = appliedAudioTimes.get(a.scoreTime);
               const applied =
@@ -238,17 +238,17 @@ export function SyncAnchorEditor({
               <tr key={a.scoreTime} className="border-t border-rule">
                 <td className="py-1 pr-2">{fmt(a.scoreTime)}</td>
                 <td className="py-1 pr-2">{fmt(a.audioTime)}</td>
-                <td className={cn("py-1 pr-2", applied ? "text-accent" : "text-amber-400")}>
+                <td className={cn("py-1 pr-2", applied ? "text-accent" : "text-amber-700 dark:text-amber-400")}>
                   {applied ? "yes" : `no — lands ${fmt(landed!)}`}
                 </td>
-                <td className="py-1 pr-2 text-zinc-500">{a.label ?? "—"}</td>
+                <td className="py-1 pr-2 text-ink-muted">{a.label ?? "—"}</td>
                 <td className="py-1 text-right">
                   {!draftAnchors && (
                     <button
                       type="button"
                       aria-label="Delete anchor"
                       onClick={() => handleDelete(a.scoreTime)}
-                      className="text-zinc-500 hover:text-accent"
+                      className="text-ink-muted hover:text-accent"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -262,7 +262,7 @@ export function SyncAnchorEditor({
       )}
 
       {conflicting.length > 0 && (
-        <p className="flex items-start gap-1.5 text-[11px] leading-snug text-amber-300">
+        <p className="flex items-start gap-1.5 text-xs leading-snug text-amber-700 dark:text-amber-400">
           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
           <span>
             {conflicting.length} anchor{conflicting.length === 1 ? " is" : "s are"}{" "}
@@ -277,7 +277,7 @@ export function SyncAnchorEditor({
       )}
 
       {message && (
-        <p className="text-[11px] leading-snug text-zinc-400">{message}</p>
+        <p className="text-xs leading-snug text-ink-muted">{message}</p>
       )}
     </div>
   );

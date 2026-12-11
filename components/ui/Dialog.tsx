@@ -1,9 +1,14 @@
 "use client";
 
-import { forwardRef, type ComponentPropsWithoutRef, type ElementRef } from "react";
+import {
+  forwardRef,
+  type ComponentPropsWithoutRef,
+  type ElementRef,
+} from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { buttonVariants } from "./Button";
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
@@ -17,7 +22,7 @@ export const DialogOverlay = forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-ink/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 bg-black/25 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className,
     )}
     {...props}
@@ -36,7 +41,7 @@ export const DialogContent = forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed left-1/2 top-1/2 z-50 grid w-full max-w-2xl origin-center gap-5 rounded-sm border border-rule-strong bg-paper-raised p-8 [translate:-50%_-50%] focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+        "glass glass-thick sheet-in !fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-32px)] max-w-2xl origin-center gap-5 rounded-xl p-6 [translate:-50%_-50%] focus:outline-none",
         className,
       )}
       {...props}
@@ -44,10 +49,13 @@ export const DialogContent = forwardRef<
       {children}
       {showClose && (
         <DialogPrimitive.Close
-          className="absolute right-5 top-5 rounded-sm p-1 text-ink-faint transition-colors hover:text-ink focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className={cn(
+            buttonVariants({ variant: "secondary", size: "icon" }),
+            "!absolute right-5 top-5",
+          )}
           aria-label="Close"
         >
-          <X className="h-4 w-4" />
+          <X className="h-5 w-5" strokeWidth={2} />
         </DialogPrimitive.Close>
       )}
     </DialogPrimitive.Content>
@@ -62,13 +70,17 @@ export function DialogHeader({
   return <div className={cn("flex flex-col gap-1.5", className)} {...props} />;
 }
 
+/** Buttons share the width, as in a system alert. */
 export function DialogFooter({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("flex items-center justify-end gap-2", className)}
+      className={cn(
+        "flex items-center gap-2.5 pt-1 [&>*]:h-[50px] [&>*]:flex-1",
+        className,
+      )}
       {...props}
     />
   );
@@ -80,7 +92,10 @@ export const DialogTitle = forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn("font-display text-2xl font-bold tracking-[-0.025em] text-ink", className)}
+    className={cn(
+      "text-[22px] font-bold leading-7 tracking-[-0.022em] text-ink",
+      className,
+    )}
     {...props}
   />
 ));
@@ -92,7 +107,7 @@ export const DialogDescription = forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("font-display text-[15px] italic text-ink-muted", className)}
+    className={cn("text-[15px] leading-[22px] text-ink-muted", className)}
     {...props}
   />
 ));

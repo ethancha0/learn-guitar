@@ -1,90 +1,105 @@
 import Link from "next/link";
-import { Music4, AudioLines, Gamepad2 } from "lucide-react";
+import { Play } from "lucide-react";
+import { buttonVariants } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import type { Song } from "../types/song";
 import { formatDuration } from "./formatDuration";
-import { CATALOGUE_COLUMNS, DESKTOP_ONLY_CELL } from "./catalogueColumns";
 import { DeleteSongDialog } from "./DeleteSongDialog";
 
-const difficultyLabel: Record<Song["difficulty"], string> = {
-  beginner: "Beg",
-  intermediate: "Int",
-  advanced: "Adv",
-};
+/** Shared by the header row and every song so the columns stay aligned. */
+export const SONG_COLUMNS =
+  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 md:grid-cols-[minmax(0,1fr)_140px_80px_64px_152px] md:gap-x-6";
 
-/** Rule length stands in for difficulty: 9px per level. */
-const difficultyLevel: Record<Song["difficulty"], number> = {
-  beginner: 1,
-  intermediate: 2,
-  advanced: 3,
-};
+const LEVELS: Song["difficulty"][] = ["beginner", "intermediate", "advanced"];
+
+function Level({ difficulty }: { difficulty: Song["difficulty"] }) {
+  const level = LEVELS.indexOf(difficulty);
+  return (
+    <span className="flex items-center gap-2.5">
+      <span aria-hidden className="flex items-end gap-0.5">
+        {LEVELS.map((name, i) => (
+          <span
+            key={name}
+            className={cn(
+              "w-1 rounded-[1px]",
+              i <= level ? "bg-ink" : "bg-track",
+            )}
+            style={{ height: 6 + 4 * i }}
+          />
+        ))}
+      </span>
+      <span className="capitalize">{difficulty}</span>
+    </span>
+  );
+}
+
+/** File status is only worth a word when something is missing. */
+function missingFile(song: Song): string | null {
+  if (!song.hasTab) return "No tab";
+  if (!song.hasAudio) return "No recording";
+  return null;
+}
 
 /**
- * One entry in the ruled catalogue. Not a card — a row of a printed index,
- * closed by a hairline and carrying no border, fill or radius of its own.
- *
- * The row's link is a "stretched link" (an empty anchor absolutely covering
- * the whole row) rather than a wrapper around the visible content, because
- * both the delete key and the Play key are their own links/buttons and
- * neither can nest inside another anchor. The content below it is
- * `pointer-events-none` so a click anywhere on the row still falls through to
- * the stretched link, except on the Play key, which opts back in.
+ * The row's link is a layer over the whole row rather than wrapped around its
+ * content, because Practice and Delete are their own controls and can't nest
+ * inside another anchor. Those two sit above it.
  */
-export function SongRow({ song, index }: { song: Song; index: number }) {
+export function SongRow({ song }: { song: Song }) {
+  const missing = missingFile(song);
+
   return (
-    <div className="group relative border-b border-rule">
+    <li
+      className={cn(
+        SONG_COLUMNS,
+        // The hairline starts at the text, not the edge, as in an inset list.
+        "group relative min-h-[72px] pl-5 pr-2.5 before:absolute before:bottom-0 before:left-5 before:right-5 before:h-px before:bg-rule last:before:hidden md:px-5 md:before:left-[80px]",
+      )}
+    >
       <Link
         href={`/player/${song.id}`}
-        aria-label={`${song.title} — ${song.artist}`}
-        className="absolute inset-0 z-0 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        aria-label={`${song.title}, ${song.artist}`}
+        className="press press-row !absolute inset-0 hover:bg-ink/[0.025] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-accent"
       />
-      <div
-        className={cn(
-          CATALOGUE_COLUMNS,
-          "pointer-events-none relative z-[1] py-[13px] pl-1 pr-8 text-ink transition-colors group-hover:bg-[var(--wash-soft)]",
-        )}
-      >
-        <span className="col-start-1 row-start-1 row-span-2 self-center font-mono text-xs font-semibold text-accent md:col-auto md:row-auto md:row-span-1">
-          {String(index + 1).padStart(2, "0")}
+      <div className="pointer-events-none flex min-w-0 items-center gap-4">
+        <span
+          aria-hidden
+          className="hidden h-11 w-11 shrink-0 place-items-center rounded-full bg-ink/[0.07] transition-colors duration-200 group-hover:bg-ink group-hover:text-paper dark:bg-ink/[0.11] md:grid"
+        >
+          <Play className="ml-0.5 h-4 w-4 fill-current" strokeWidth={1.5} />
         </span>
-        <span className="col-start-2 row-start-1 flex min-w-0 items-center gap-2.5 md:col-auto md:row-auto">
-          <span className="truncate font-display text-[19px] font-semibold tracking-[-0.015em] transition-colors group-hover:text-accent">
+        <div className="min-w-0">
+          <p className="truncate text-[17px] font-semibold leading-[22px] tracking-[-0.015em]">
             {song.title}
-          </span>
-          <Link
-            href={`/practice/${song.id}`}
-            className="pointer-events-auto inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-sm border border-rule px-[7px] font-mono text-[9px] font-semibold uppercase tracking-button text-ink-muted transition-colors hover:border-ink hover:bg-ink hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <Gamepad2 className="h-3 w-3" />
-            Play
-          </Link>
-        </span>
-        <span className="col-start-2 row-start-2 truncate font-display text-sm italic text-ink-muted md:col-auto md:row-auto">
-          {song.artist}
-        </span>
-        <span className="col-start-3 row-start-2 text-right font-mono text-xs md:col-auto md:row-auto">
-          {formatDuration(song.durationSec)}
-        </span>
-        {/* Bare number — the unit lives in the column header. */}
-        <span className={cn(DESKTOP_ONLY_CELL, "text-right font-mono text-xs")}>
-          {song.bpm}
-        </span>
-        <span className="hidden items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-button text-ink-muted md:flex">
-          <span
-            aria-hidden
-            className="inline-block h-[3px] bg-ink"
-            style={{ width: `${difficultyLevel[song.difficulty] * 9}px` }}
-          />
-          {difficultyLabel[song.difficulty]}
-        </span>
-        <span className="col-start-3 row-start-1 inline-flex justify-self-end gap-[7px] text-ink-faint md:col-auto md:row-auto">
-          {song.hasTab && <Music4 className="h-3.5 w-3.5" aria-label="Tab ready" />}
-          {song.hasAudio && (
-            <AudioLines className="h-3.5 w-3.5" aria-label="Audio ready" />
-          )}
-        </span>
+          </p>
+          <p className="mt-0.5 truncate text-sm leading-[18px] text-ink-muted">
+            {song.artist}
+            <span className="md:hidden"> · {formatDuration(song.durationSec)}</span>
+            {missing && <span className="text-ink"> · {missing}</span>}
+          </p>
+        </div>
       </div>
-      <DeleteSongDialog song={song} />
-    </div>
+      <span className="pointer-events-none hidden text-sm text-ink-muted md:block">
+        <Level difficulty={song.difficulty} />
+      </span>
+      <span className="pointer-events-none hidden text-right text-sm text-ink-muted md:block">
+        {song.bpm} bpm
+      </span>
+      <span className="pointer-events-none hidden text-right text-sm text-ink-muted md:block">
+        {formatDuration(song.durationSec)}
+      </span>
+      <div className="pointer-events-none relative z-[1] flex items-center justify-end gap-1 [&>*]:pointer-events-auto">
+        <Link
+          href={`/practice/${song.id}`}
+          className={buttonVariants({
+            variant: "plain",
+            className: "hidden md:inline-flex",
+          })}
+        >
+          Practice
+        </Link>
+        <DeleteSongDialog song={song} />
+      </div>
+    </li>
   );
 }

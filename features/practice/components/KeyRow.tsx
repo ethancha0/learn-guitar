@@ -1,12 +1,11 @@
 import { cn } from "@/lib/cn";
 import { LANE_COLORS, oklchColor } from "../data/laneColors";
 import { keyLabel, type LaneKeys } from "../data/practiceSettings";
-import type { Lane } from "../types/practice";
 
 /**
- * The four keycaps under the highway, centered on their lane. A 900px row
- * centered under the 1240px highway, each cap 150px wide so its center lands
- * on the lane center above it.
+ * The four keycaps under the highway. The lanes span 120–1120 of the highway's
+ * 1240 units at the hit line, so insetting the row by 120/1240 and splitting it
+ * in four puts each cap under its own lane at any width.
  */
 export function KeyRow({
   keys,
@@ -18,68 +17,38 @@ export function KeyRow({
   pressed: readonly [boolean, boolean, boolean, boolean];
 }) {
   return (
-    <div className="mx-auto flex w-[900px] max-w-full justify-between">
-      {LANE_COLORS.map((lane) => (
-        <Keycap
-          key={lane.lane}
-          lane={lane.lane}
-          label={keys[lane.lane]}
-          altLabel={altKeys[lane.lane]}
-          stringName={lane.name}
-          border={lane.border}
-          text={lane.text}
-          cssVar={lane.cssVar}
-          isPressed={pressed[lane.lane]}
-        />
-      ))}
-    </div>
-  );
-}
-
-function Keycap({
-  label,
-  altLabel,
-  stringName,
-  border,
-  text,
-  cssVar,
-  isPressed,
-}: {
-  lane: Lane;
-  label: string;
-  altLabel: string;
-  stringName: string;
-  border: string;
-  text: string;
-  cssVar: string;
-  isPressed: boolean;
-}) {
-  const text1 = keyLabel(label);
-  const text2 = keyLabel(altLabel);
-  return (
-    <div className="flex w-[150px] flex-col items-center gap-1.5">
-      <div
-        className={cn(
-          "flex h-11 min-w-[54px] items-center justify-center gap-1.5 rounded-sm border bg-paper-raised px-2 font-mono font-semibold",
-          text1.length > 1 || text2.length > 1 ? "text-[12px]" : "text-[18px]",
-          border,
-          isPressed ? "text-[#131417]" : text,
-        )}
-        style={
-          isPressed
-            ? {
-                backgroundColor: oklchColor(cssVar),
-                boxShadow: `0 0 18px ${oklchColor(cssVar, 0.5)}`,
+    <div className="mx-[9.68%] grid grid-cols-4">
+      {LANE_COLORS.map(({ lane, name, cssVar }) => {
+        const main = keyLabel(keys[lane]);
+        const alt = keyLabel(altKeys[lane]);
+        const isPressed = pressed[lane];
+        return (
+          <div
+            key={lane}
+            className="flex flex-col items-center justify-center gap-x-3 gap-y-1 md:flex-row"
+          >
+            <span
+              className={cn(
+                "flex h-11 min-w-12 items-center justify-center gap-1.5 rounded-md px-2.5 font-semibold transition-[scale] motion-reduce:transition-none",
+                main.length > 1 || alt.length > 1 ? "text-[13px]" : "text-lg",
+                // Down fast, back on a spring.
+                isPressed
+                  ? "text-ground duration-75 [scale:1.12] motion-reduce:[scale:1]"
+                  : "bg-fill duration-500 [transition-timing-function:var(--spring-bouncy)]",
+              )}
+              style={
+                isPressed ? { backgroundColor: oklchColor(cssVar) } : undefined
               }
-            : undefined
-        }
-      >
-        {text1}
-        {text2 && <span className="opacity-60">/ {text2}</span>}
-      </div>
-      <span className="font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
-        {stringName} string
-      </span>
+            >
+              {main}
+              {alt && <span className="opacity-60">/ {alt}</span>}
+            </span>
+            <span className="whitespace-nowrap text-[13px] text-ink-muted">
+              {name} string
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }

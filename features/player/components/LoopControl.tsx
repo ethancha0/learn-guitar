@@ -37,29 +37,36 @@ export function LoopControl({
   disabled,
 }: LoopControlProps) {
   return (
-    <div className="flex shrink-0 items-center gap-1">
+    <div
+      className={cn(
+        "flex shrink-0 items-center rounded-full",
+        looping && "bg-accent-wash text-accent",
+        range && !looping && "bg-ink/[0.07]",
+      )}
+    >
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon"
         aria-label={
           range
             ? `Loop bars ${range.startBar} to ${range.endBar}`
             : "Toggle loop"
         }
-        title="Loop — drag across the score to pick a section"
+        title="Loop. Drag across the score to pick a section."
         aria-pressed={looping}
         disabled={disabled}
         className={cn(
-          "h-10 w-10 shrink-0 md:h-[30px] md:w-[30px]",
           looping && engagedKey,
+          (looping || range) && "hover:bg-transparent",
         )}
         onClick={onToggle}
       >
-        <Repeat className="h-5 w-5 md:h-4 md:w-4" />
+        <Repeat className="h-5 w-5" strokeWidth={1.75} />
       </Button>
 
+      {/* Phones pick a section by dragging on the score; there's no room to type. */}
       {range && (
-        <div className="flex items-center gap-1 rounded-sm border border-rule px-1.5 py-1 font-mono text-xs text-ink-muted">
+        <div className="hidden items-center text-sm font-semibold md:flex">
           <BarInput
             label="Loop start bar"
             value={range.startBar}
@@ -75,16 +82,18 @@ export function LoopControl({
             max={lastBar}
             onCommit={(v) => onRangeChange({ ...range, endBar: v })}
           />
-          <button
-            type="button"
-            aria-label="Clear loop section"
-            title="Clear loop section"
-            onClick={onClear}
-            className="ml-0.5 rounded-sm p-0.5 text-ink-faint hover:bg-[var(--wash)] hover:text-ink"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
         </div>
+      )}
+      {range && (
+        <button
+          type="button"
+          aria-label="Clear loop section"
+          title="Clear loop section"
+          onClick={onClear}
+          className="press grid h-11 w-9 place-items-center rounded-full focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-accent"
+        >
+          <X className="h-4 w-4" />
+        </button>
       )}
     </div>
   );
@@ -135,7 +144,7 @@ function BarInput({
       onKeyDown={(e) => {
         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
       }}
-      className="w-8 bg-transparent text-center font-mono tabular-nums text-ink outline-none [appearance:textfield] focus:text-accent [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      className="h-8 w-9 rounded-md bg-transparent text-center text-inherit [appearance:textfield] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
     />
   );
 }

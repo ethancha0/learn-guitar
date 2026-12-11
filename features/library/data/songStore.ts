@@ -227,12 +227,66 @@ export const DEFAULT_SCORE_APPEARANCE: ScoreAppearance = {
   stretch: 0.8,
   tabNumberSize: 20,
   barNumberSize: 11,
+  numberFontFamily: "Arial",
+  sheetColor: "#FFFFFF",
+  inkColor: "#1D1D1F",
+  staffLineColor: "#B9B9BF",
+  barNumberColor: "#6A6A6F",
+};
+
+type ScoreColors = Pick<
+  ScoreAppearance,
+  "sheetColor" | "inkColor" | "staffLineColor" | "barNumberColor"
+>;
+
+const DARK_SCORE_COLORS: ScoreColors = {
+  sheetColor: "#151517",
+  inkColor: "#F5F5F7",
+  staffLineColor: "#5A5A60",
+  barNumberColor: "#A1A1A6",
+};
+
+/** What an untouched setting held before the redesign, by field. */
+const LEGACY_SCORE_DEFAULTS: Partial<ScoreAppearance> = {
   numberFontFamily: "Serif",
   sheetColor: "#FDF5E6",
   inkColor: "#000000",
   staffLineColor: "#a5a5a5",
   barNumberColor: "#c80000",
 };
+
+const SCORE_APPEARANCE_VERSION = 2;
+
+/**
+ * The colours to draw with. They follow the theme only while all four are
+ * untouched: once someone picks one, mixing it with dark-mode values could put
+ * dark ink on a dark sheet.
+ */
+export function resolveScoreColors(
+  appearance: ScoreAppearance,
+  dark: boolean,
+): ScoreColors {
+  const { sheetColor, inkColor, staffLineColor, barNumberColor } = appearance;
+  const chosen = { sheetColor, inkColor, staffLineColor, barNumberColor };
+  const untouched = (Object.keys(chosen) as (keyof ScoreColors)[]).every(
+    (key) =>
+      chosen[key].toLowerCase() === DEFAULT_SCORE_APPEARANCE[key].toLowerCase(),
+  );
+  return dark && untouched ? DARK_SCORE_COLORS : chosen;
+}
+
+/** Drops fields that were only ever the old defaults, so they pick up the new. */
+export function migrateScoreAppearance(
+  stored: (Partial<ScoreAppearance> & { version?: number }) | null,
+): Partial<ScoreAppearance> | null {
+  if (!stored || stored.version === SCORE_APPEARANCE_VERSION) return stored;
+  return Object.fromEntries(
+    Object.entries(stored).filter(
+      ([key, value]) =>
+        LEGACY_SCORE_DEFAULTS[key as keyof ScoreAppearance] !== value,
+    ),
+  );
+}
 
 const SCORE_APPEARANCE_KEY = "learn-bass.score-appearance";
 
@@ -249,7 +303,6 @@ function clampNumber(value: unknown, min: number, max: number, fallback: number)
 function sanitizeNumberFontFamily(value: unknown): string {
   if (
     value === "Arial" ||
-    value === "IBM Plex Mono" ||
     value === "Serif" ||
     value === "Georgia" ||
     value === "Verdana"
@@ -302,7 +355,9 @@ export function getScoreAppearance(): ScoreAppearance {
   if (typeof window === "undefined") return DEFAULT_SCORE_APPEARANCE;
   try {
     const raw = window.localStorage.getItem(SCORE_APPEARANCE_KEY);
-    return sanitizeScoreAppearance(raw ? JSON.parse(raw) : null);
+    return sanitizeScoreAppearance(
+      migrateScoreAppearance(raw ? JSON.parse(raw) : null),
+    );
   } catch {
     return DEFAULT_SCORE_APPEARANCE;
   }
@@ -312,7 +367,10 @@ export function setScoreAppearance(value: ScoreAppearance): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(
     SCORE_APPEARANCE_KEY,
-    JSON.stringify(sanitizeScoreAppearance(value)),
+    JSON.stringify({
+      ...sanitizeScoreAppearance(value),
+      version: SCORE_APPEARANCE_VERSION,
+    }),
   );
 }
 

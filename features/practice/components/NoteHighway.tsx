@@ -20,23 +20,23 @@ import {
 } from "../data/projection";
 import type { JudgementPop, PracticeNote, RunPhase } from "../types/practice";
 
-const MISS_BORDER = "rgba(237,234,225,0.22)";
-const MISS_FILL = "rgba(237,234,225,0.05)";
-const MISS_TEXT = "rgba(237,234,225,0.4)";
-const INK = "#EDEAE1";
-const GROUND_INK = "#131417";
+const MISS_BORDER = "rgb(var(--ink) / 0.22)";
+const MISS_FILL = "rgb(var(--ink) / 0.05)";
+const MISS_TEXT = "rgb(var(--ink) / 0.4)";
+const INK = "rgb(var(--ink))";
+/** Text on a string colour. */
+const ON_STRING = "rgb(var(--ground))";
 
 interface OverlayCopy {
-  eyebrow: string;
   title: string;
   action: string;
 }
 
 const OVERLAY_COPY: Record<Exclude<RunPhase, "running">, OverlayCopy> = {
-  idle: { eyebrow: "Rhythm practice", title: "Ready", action: "Start" },
-  paused: { eyebrow: "Paused", title: "Paused", action: "Resume" },
-  completed: { eyebrow: "Rhythm practice", title: "Chart complete", action: "Run again" },
-  failed: { eyebrow: "Rhythm practice", title: "Run ended", action: "Run again" },
+  idle: { title: "Ready", action: "Start" },
+  paused: { title: "Paused", action: "Resume" },
+  completed: { title: "Chart complete", action: "Run again" },
+  failed: { title: "Run ended", action: "Run again" },
 };
 
 export function NoteHighway({
@@ -104,23 +104,13 @@ export function NoteHighway({
       onClick={onFocusSurface}
       onFocus={() => onFocusChange(true)}
       onBlur={() => onFocusChange(false)}
-      className="relative mx-auto aspect-[1240/520] w-full max-w-[1240px] overflow-hidden rounded-sm outline-none"
+      className="relative aspect-[1240/520] w-full overflow-hidden rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink/40"
     >
       <svg
         viewBox="0 0 1240 520"
         preserveAspectRatio="xMidYMid meet"
         className="absolute inset-0 h-full w-full"
       >
-        <defs>
-          <linearGradient id="practice-ground" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0E0F12" />
-            <stop offset="40%" stopColor="#131417" />
-            <stop offset="100%" stopColor="#16181C" />
-          </linearGradient>
-        </defs>
-
-        <rect width={1240} height={520} fill="url(#practice-ground)" />
-
         {/* Alternating lane fills, lanes 1 and 3. */}
         {[1, 3].map((lane) => {
           const left = boundaries[lane];
@@ -131,7 +121,7 @@ export function NoteHighway({
             <polygon
               key={lane}
               points={`${left},${HIT_Y} ${right},${HIT_Y} ${farRight.x},${farRight.y} ${farLeft.x},${farLeft.y}`}
-              fill="rgba(237,234,225,0.028)"
+              fill="rgb(var(--ink) / 0.028)"
             />
           );
         })}
@@ -147,7 +137,7 @@ export function NoteHighway({
               y1={HIT_Y}
               x2={far.x}
               y2={far.y}
-              stroke={`rgba(237,234,225,${outer ? 0.16 : 0.1})`}
+              stroke={`rgb(var(--ink) / ${outer ? 0.16 : 0.1})`}
               strokeWidth={1}
             />
           );
@@ -171,7 +161,7 @@ export function NoteHighway({
         })}
 
         {/* Horizon rule. */}
-        <line x1={529.09} y1={30} x2={710.91} y2={30} stroke="rgba(237,234,225,0.2)" />
+        <line x1={529.09} y1={30} x2={710.91} y2={30} stroke="rgb(var(--ink) / 0.2)" />
 
         {/* Hit-zone targets — sized bigger than the note itself so the
             landing target reads as generous, matching the wider hit window. */}
@@ -184,10 +174,10 @@ export function NoteHighway({
               y={HIT_Y - HIT_ZONE_HEIGHT_AT_HIT / 2}
               width={HIT_ZONE_WIDTH_AT_HIT}
               height={HIT_ZONE_HEIGHT_AT_HIT}
-              rx={2}
-              fill="none"
-              stroke={oklchColor(lane.cssVar, 0.55)}
-              strokeWidth={1}
+              rx={HIT_ZONE_HEIGHT_AT_HIT / 2}
+              fill={oklchColor(lane.cssVar, 0.08)}
+              stroke={oklchColor(lane.cssVar, 0.7)}
+              strokeWidth={2}
             />
           );
         })}
@@ -224,10 +214,8 @@ export function NoteHighway({
               key={i}
               x={left.x - 26}
               y={left.y}
-              fontSize={7 + 5 * f}
-              fontFamily="var(--font-plex-mono)"
-              letterSpacing="0.1em"
-              fill={`rgba(237,234,225,${0.2 + 0.4 * f})`}
+              fontSize={8 + 7 * f}
+              fill={`rgb(var(--ink) / ${0.2 + 0.4 * f})`}
               textAnchor="end"
               dominantBaseline="middle"
             >
@@ -249,7 +237,7 @@ export function NoteHighway({
                 y={p.y - p.height / 2}
                 width={p.width}
                 height={p.height}
-                rx={2}
+                rx={p.height / 2}
                 fill={missed ? MISS_FILL : oklchColor(laneColor.cssVar, 0.9)}
                 stroke={missed ? MISS_BORDER : oklchColor(laneColor.cssVar)}
                 strokeWidth={1}
@@ -258,10 +246,9 @@ export function NoteHighway({
                 <text
                   x={p.x}
                   y={p.y}
-                  fontSize={Math.max(6, 15 * p.f)}
-                  fontFamily="var(--font-plex-mono)"
-                  fontWeight={600}
-                  fill={missed ? MISS_TEXT : GROUND_INK}
+                  fontSize={Math.max(6, 18 * p.f)}
+                      fontWeight={600}
+                  fill={missed ? MISS_TEXT : ON_STRING}
                   textAnchor="middle"
                   dominantBaseline="central"
                 >
@@ -285,13 +272,12 @@ export function NoteHighway({
               key={pop.id}
               x={cx}
               y={HIT_Y + dy}
-              fontSize={10}
+              fontSize={17}
               fontWeight={600}
-              letterSpacing="0.18em"
               textAnchor="middle"
               fill={pop.judgement === "perfect" ? INK : oklchColor(laneColor.cssVar)}
               opacity={opacity}
-              style={{ textTransform: "uppercase" }}
+              style={{ textTransform: "" }}
             >
               {pop.text}
             </text>
@@ -299,24 +285,21 @@ export function NoteHighway({
         })}
 
         {/* Hit line, drawn last so it stays on top. */}
-        <line x1={120} y1={HIT_Y} x2={1120} y2={HIT_Y} stroke={INK} strokeOpacity={0.45} strokeWidth={2} />
+        <line x1={120} y1={HIT_Y} x2={1120} y2={HIT_Y} stroke={INK} strokeOpacity={0.3} strokeWidth={1.5} />
       </svg>
 
       {overlay && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-[rgba(19,20,23,0.82)] px-6 text-center">
-          <p className="font-mono text-[9.5px] uppercase tracking-eyebrow text-ink-muted">
-            {overlay.eyebrow}
-          </p>
-          <h2 className="font-display text-[44px] font-bold tracking-[-0.025em] text-ink">
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-ground/80 px-6 text-center">
+          <h2 className="text-5xl font-bold tracking-[-0.032em]">
             {overlay.title}
           </h2>
-          <p className="font-display text-[16px] italic text-ink-muted">
+          <p className="mt-3 text-[17px] text-ink-muted">
             {phase === "completed" || phase === "failed"
-              ? `${Math.round(score).toLocaleString()} pts · ${Math.round(accuracy)}% accuracy · best streak ${bestCombo}`
+              ? `${Math.round(score).toLocaleString()} points, ${Math.round(accuracy)}% accuracy, best streak ${bestCombo}`
               : hint}
           </p>
-          <Button size="lg" onClick={onPrimaryAction}>
-            <Play className="h-4 w-4" />
+          <Button onClick={onPrimaryAction} className="mt-7">
+            <Play className="h-4 w-4 fill-current" />
             {overlay.action}
           </Button>
         </div>

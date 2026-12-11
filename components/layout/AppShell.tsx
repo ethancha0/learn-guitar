@@ -1,24 +1,44 @@
-import { Sidebar } from "./Sidebar";
-import { MobileTopBar } from "./MobileTopBar";
+"use client";
+
+import { usePathname } from "next/navigation";
+import { MotionConfig } from "motion/react";
+import { PressFeedback } from "@/components/ui/PressFeedback";
+import { cn } from "@/lib/cn";
+import { TopBar } from "./TopBar";
+
+/** Routes that take the whole window and draw their own `SongBar`. */
+const IMMERSIVE = ["/player/", "/practice/"];
 
 /**
- * Server component. Renders the persistent chrome around every route: a nav
- * rail on desktop, a header with an off-canvas drawer on phones. The content
- * column is a flex column so full-height routes (the player) can size their
- * own scroll areas instead of scrolling the whole page.
+ * The chrome around every route. The content column is a flex column so
+ * full-height routes can size their own scroll areas instead of scrolling the
+ * whole page. The top bar floats, so pages scroll underneath it.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const immersive = IMMERSIVE.some((prefix) => pathname.startsWith(prefix));
+
   return (
-    <div className="flex h-dvh w-full overflow-hidden">
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <MobileTopBar />
-        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-[34px] md:py-[26px]">
-          <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
-            {children}
-          </div>
+    <MotionConfig reducedMotion="user">
+      <PressFeedback />
+      {immersive ? (
+        // Practice is always dark, its loading and error screens included.
+        <main
+          className={cn(
+            "flex h-dvh w-full flex-col overflow-hidden",
+            pathname.startsWith("/practice/") && "dark bg-ground text-ink",
+          )}
+        >
+          {children}
         </main>
-      </div>
-    </div>
+      ) : (
+        <div className="relative h-dvh w-full overflow-hidden bg-ground">
+          <TopBar />
+          <main className="h-full overflow-y-auto px-4 pb-16 pt-[calc(env(safe-area-inset-top)+88px)] md:px-12 md:pb-[72px] md:pt-28">
+            <div className="mx-auto w-full max-w-5xl">{children}</div>
+          </main>
+        </div>
+      )}
+    </MotionConfig>
   );
 }

@@ -36,7 +36,7 @@ export function LibraryStage() {
   return (
     <div className="flex h-full flex-col px-[46px] py-[34px]">
       <div className="flex items-center justify-between">
-        <p className="font-mono text-[9.5px] uppercase tracking-eyebrow text-ink-faint">
+        <p className="text-xs text-ink-muted">
           Import · new entry
         </p>
         <div className="flex items-center gap-1.5">
@@ -45,12 +45,12 @@ export function LibraryStage() {
         </div>
       </div>
 
-      {/* The field, mirroring `Input` — ink rule, paper fill, Spectral text. */}
-      <div className="mt-3 flex items-center gap-3 rounded-sm border border-ink bg-paper px-3.5 h-11">
-        <Search className="h-4 w-4 shrink-0 text-ink-faint" />
-        <p className="flex min-w-0 flex-1 items-center font-display text-[15px] text-ink">
+      {/* The field, mirroring `Input`. */}
+      <div className="mt-3 flex items-center gap-3 rounded-md bg-fill px-3.5 h-11">
+        <Search className="h-4 w-4 shrink-0 text-ink-muted" />
+        <p className="flex min-w-0 flex-1 items-center text-[15px] text-ink">
           {typed || (
-            <span className="italic text-ink-faint">Search a song or paste a link</span>
+            <span className="text-ink-muted">Search a song or paste a link</span>
           )}
           <Caret visible={!reduced && typed.length < REEL_QUERY.length} />
         </p>
@@ -75,29 +75,29 @@ export function LibraryStage() {
             {/* The pick reads as a wash under the row, the way a hover does. */}
             <motion.span
               aria-hidden
-              className="absolute inset-y-0 -left-2 -right-2 bg-[var(--wash)]"
+              className="absolute inset-y-0 -left-2 -right-2 bg-fill"
               initial={{ opacity: 0 }}
               animate={{ opacity: index === 0 && picked ? 1 : 0 }}
               transition={{ duration: 0.18 }}
             />
-            <span className="relative font-mono text-xs font-semibold text-accent">
+            <span className="relative text-xs font-semibold text-accent">
               {String(index + 1).padStart(2, "0")}
             </span>
             <span
               className={cn(
-                "relative truncate font-display text-[19px] font-semibold tracking-[-0.015em] transition-colors",
+                "relative truncate text-[19px] font-semibold tracking-[-0.015em] transition-colors",
                 index === 0 && picked ? "text-accent" : "text-ink",
               )}
             >
               {result.title}
             </span>
-            <span className="relative truncate font-display text-sm italic text-ink-muted">
+            <span className="relative truncate text-sm text-ink-muted">
               {result.artist}
             </span>
-            <span className="relative text-right font-mono text-xs text-ink">
+            <span className="relative text-right text-xs text-ink">
               {result.duration}
             </span>
-            <span className="relative inline-flex justify-self-end gap-[7px] text-ink-faint">
+            <span className="relative inline-flex justify-self-end gap-[7px] text-ink-muted">
               {result.hasTab && <Music4 className="h-3.5 w-3.5" />}
               {result.hasAudio && <AudioLines className="h-3.5 w-3.5" />}
             </span>
@@ -110,8 +110,8 @@ export function LibraryStage() {
           <motion.p
             key={synced ? "synced" : "aligning"}
             className={cn(
-              "flex items-center gap-2 font-mono text-[10px] uppercase tracking-label",
-              synced ? "text-ink" : "text-ink-faint",
+              "flex items-center gap-2 text-xs",
+              synced ? "text-ink" : "text-ink-muted",
             )}
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
@@ -152,8 +152,8 @@ function SourceChip({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-sm border px-2 py-1 font-mono text-[9px] uppercase tracking-button",
-        active ? engagedKey : "border-rule text-ink-muted",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs",
+        active ? engagedKey : "bg-fill text-ink-muted",
       )}
     >
       {icon}

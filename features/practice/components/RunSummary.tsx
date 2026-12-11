@@ -21,196 +21,173 @@ export interface RunSummaryData {
   judgeCounts: JudgeCounts;
   weakestString: { name: string; accuracy: number } | null;
   /** Percent (0–100) per bar; empty bars (no notes) read 0. */
-  perBarAccuracy: readonly number[];
+  /** Null for a bar with nothing judged: no notes, or the run ended first. */
+  perBarAccuracy: readonly (number | null)[];
   weakBarRange: { start: number; end: number } | null;
 }
 
-const BAR_CHART_HEIGHT = 120;
-const BAR_MAX_HEIGHT = 92;
+/** Bars under this count as weak, matching the run's own pass threshold. */
+const WEAK_BAR_PERCENT = 70;
+
+function headline({ isNewBest, accuracy, weakBarRange }: RunSummaryData): string {
+  const loop = weakBarRange
+    ? `Bars ${weakBarRange.start}–${weakBarRange.end} are the ones to loop next.`
+    : "";
+  if (isNewBest && accuracy > 0) return `Your best run yet. ${loop}`.trim();
+  return loop || "No weak spots this time.";
+}
+
+function timing(ms: number): string {
+  const rounded = Math.round(ms);
+  if (rounded === 0) return "On time";
+  return `${Math.abs(rounded)} ms ${rounded > 0 ? "late" : "early"}`;
+}
 
 export function RunSummary({
   data,
-  onBackToLibrary,
   onLoopBars,
   onRunAgain,
 }: {
   data: RunSummaryData;
-  onBackToLibrary: () => void;
   onLoopBars: (() => void) | null;
   onRunAgain: () => void;
 }) {
-  const { judgeCounts } = data;
-  const lateEarly = judgeCounts.early + judgeCounts.late;
-  const maxCount = Math.max(1, judgeCounts.perfect, judgeCounts.good, lateEarly, judgeCounts.miss);
+  const { judgeCounts, weakBarRange, weakestString, perBarAccuracy } = data;
+  const canLoop = onLoopBars && weakBarRange;
 
   return (
-    <div className="flex flex-col gap-[22px]">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-rule-strong pb-3">
-        <div>
-          <p className="font-mono text-[10px] uppercase tracking-eyebrow text-ink-faint">
-            Rhythm practice · run {data.runNumber}
-          </p>
-          <h1 className="mt-1.5 font-display text-[38px] font-bold tracking-[-0.025em] text-ink">
-            {data.songTitle}
-          </h1>
-          <p className="mt-1 font-display text-[15px] italic text-ink-muted">
-            {data.artist} · {data.bars} bars at {data.bpm} bpm, {data.speed}x
-          </p>
-        </div>
-        <div className="flex items-center gap-3.5">
-          {data.isNewBest && (
-            <span className="flex h-9 items-center rounded-sm border border-rule px-3.5 font-mono text-[9.5px] uppercase tracking-label text-ink-muted">
-              New best
-            </span>
-          )}
-          <p className="font-display text-[64px] font-bold leading-[0.86] tracking-[-0.03em] text-accent">
+    <div className="mx-auto w-full max-w-[1072px] px-6 py-10 md:py-12">
+      <div className="flex flex-wrap items-start justify-between gap-x-20 gap-y-12">
+        <div className="min-w-0 flex-[1_1_400px]">
+          <p className="-ml-1.5 text-[112px] font-bold leading-[0.9] tracking-[-0.055em] md:text-[152px]">
             {Math.round(data.accuracy)}
-            <span className="text-[26px] text-ink-ghost">%</span>
+            <span className="text-[0.47em] font-semibold tracking-normal text-ink-muted">
+              %
+            </span>
           </p>
-        </div>
-      </header>
-
-      <div className="flex items-stretch border border-rule-strong bg-paper-raised">
-        <h2 className="grid place-items-center border-r border-rule-strong px-3 font-mono text-[9.5px] uppercase tracking-label text-ink-muted [writing-mode:vertical-rl] [transform:rotate(180deg)]">
-          This attempt
-        </h2>
-        <div className="grid flex-1 grid-cols-2 sm:grid-cols-5">
-          <SummaryStat label="Notes hit" first>
-            {data.notesHit}
-            <span className="text-ink-ghost">/{data.notesTotal}</span>
-          </SummaryStat>
-          <SummaryStat label="Best streak">{data.bestCombo}</SummaryStat>
-          <SummaryStat label="Score">{Math.round(data.score).toLocaleString()}</SummaryStat>
-          <SummaryStat label="Mean timing">
-            {data.meanTimingMs >= 0 ? "+" : ""}
-            {Math.round(data.meanTimingMs)}
-            <span className="text-[19px] text-ink-ghost">ms</span>
-          </SummaryStat>
-          <SummaryStat label="Bars failed">{data.barsFailed}</SummaryStat>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-[22px] md:grid-cols-[340px_minmax(0,1fr)]">
-        <div className="flex flex-col gap-3 border border-rule bg-paper-raised p-4">
-          <p className="font-mono text-[9.5px] uppercase tracking-label text-ink-muted">
-            Judgement
+          <p className="mt-6 max-w-[440px] text-2xl font-semibold leading-[31px] tracking-[-0.02em] [text-wrap:pretty]">
+            {headline(data)}
           </p>
-          <JudgementRow label="Perfect" count={judgeCounts.perfect} max={maxCount} />
-          <JudgementRow label="Good" count={judgeCounts.good} max={maxCount} />
-          <JudgementRow label="Late / early" count={lateEarly} max={maxCount} />
-          <JudgementRow label="Missed" count={judgeCounts.miss} max={maxCount} accent />
-          {data.weakestString && (
-            <div className="mt-1 border-t border-rule pt-3">
-              <p className="font-mono text-[9.5px] uppercase tracking-label text-ink-muted">
-                Weakest string
-              </p>
-              <p className="mt-1 font-display text-[19px] font-semibold text-ink">
-                {data.weakestString.name} string · {Math.round(data.weakestString.accuracy)}%
-              </p>
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-3 border border-rule bg-paper-raised p-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-mono text-[9.5px] uppercase tracking-label text-ink-muted">
-              Accuracy by bar
-            </p>
-            {data.weakBarRange && (
-              <p className="font-display text-[13px] italic text-ink-muted">
-                bars {data.weakBarRange.start}–{data.weakBarRange.end} are the weak spot — loop
-                them next
-              </p>
+          <div className="mt-7 flex flex-wrap gap-2.5">
+            {canLoop && (
+              <Button onClick={onLoopBars}>
+                <Repeat className="h-[18px] w-[18px]" />
+                Loop bars {weakBarRange.start}–{weakBarRange.end}
+              </Button>
             )}
+            <Button
+              variant={canLoop ? "secondary" : "default"}
+              onClick={onRunAgain}
+            >
+              Run again
+            </Button>
           </div>
-          <div className="flex items-end gap-1.5" style={{ height: BAR_CHART_HEIGHT }}>
-            {data.perBarAccuracy.map((pct, i) => (
-              <div
-                key={i}
-                className="flex flex-1 flex-col items-center justify-end gap-1"
-                style={{ height: BAR_CHART_HEIGHT }}
-              >
-                <div
-                  className={cn(
-                    "w-full rounded-sm",
-                    pct < 70 ? "bg-accent" : "bg-[rgba(237,234,225,0.75)]",
-                  )}
-                  style={{ height: `${Math.max(2, (Math.min(100, pct) / 100) * BAR_MAX_HEIGHT)}px` }}
-                />
-                {i % 2 === 0 && (
-                  <span className="font-mono text-[9px] text-ink-ghost">{i + 1}</span>
-                )}
-              </div>
-            ))}
-          </div>
+        </div>
+
+        <div className="flex flex-[1_1_440px] flex-wrap gap-x-12 gap-y-8">
+          <Facts
+            title={`Run ${data.runNumber}`}
+            rows={[
+              ["Notes hit", `${data.notesHit} / ${data.notesTotal}`],
+              ["Best streak", data.bestCombo],
+              ["Score", Math.round(data.score).toLocaleString()],
+              ["Timing", data.notesHit > 0 ? timing(data.meanTimingMs) : "–"],
+              ["Bars failed", data.barsFailed],
+              ["Speed", `${data.speed * 100}% of ${data.bpm} bpm`],
+            ]}
+          />
+          <Facts
+            title="Notes"
+            rows={[
+              ["Perfect", judgeCounts.perfect],
+              ["Good", judgeCounts.good],
+              ["Late or early", judgeCounts.late + judgeCounts.early],
+              ["Missed", judgeCounts.miss],
+              ...(weakestString
+                ? [
+                    [
+                      "Weakest string",
+                      `${weakestString.name}, ${Math.round(weakestString.accuracy)}%`,
+                    ] as const,
+                  ]
+                : []),
+            ]}
+          />
         </div>
       </div>
 
-      <div className="flex flex-wrap justify-end gap-2.5">
-        <Button variant="outline" className="h-10" onClick={onBackToLibrary}>
-          Back to library
-        </Button>
-        {onLoopBars && data.weakBarRange && (
-          <Button
-            variant="outline"
-            className="h-10 border-accent text-accent hover:bg-accent-wash"
-            onClick={onLoopBars}
-          >
-            Loop bars {data.weakBarRange.start}–{data.weakBarRange.end}
-          </Button>
-        )}
-        <Button className="h-10" onClick={onRunAgain}>
-          <Repeat className="h-4 w-4" />
-          Run again
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function SummaryStat({
-  label,
-  children,
-  first,
-}: {
-  label: string;
-  children: React.ReactNode;
-  first?: boolean;
-}) {
-  return (
-    <div className={cn("flex flex-col gap-[7px] px-4 py-3.5", !first && "border-l border-rule")}>
-      <span className="font-display text-[32px] font-bold leading-none text-ink">{children}</span>
-      <span className="font-mono text-[9.5px] uppercase tracking-label text-ink-muted">
-        {label}
-      </span>
-    </div>
-  );
-}
-
-function JudgementRow({
-  label,
-  count,
-  max,
-  accent,
-}: {
-  label: string;
-  count: number;
-  max: number;
-  accent?: boolean;
-}) {
-  const pct = max > 0 ? Math.min(100, (count / max) * 100) : 0;
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between font-mono text-xs">
-        <span className={accent ? "text-accent" : "text-ink"}>{label}</span>
-        <span className="text-ink-muted">{count}</span>
-      </div>
-      <div className="h-[3px] bg-track">
+      <section className="mt-14">
+        <div className="mb-5 flex items-center justify-between gap-4">
+          <h2 className="text-[17px] font-semibold tracking-[-0.015em]">
+            Accuracy by bar
+          </h2>
+          <span className="flex items-center gap-2 text-[13px] text-ink-muted">
+            <span aria-hidden className="h-2.5 w-2.5 rounded-[3px] bg-accent" />
+            Below {WEAK_BAR_PERCENT}%
+          </span>
+        </div>
         <div
-          className={cn("h-full", accent ? "bg-accent" : "bg-ink")}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
+          role="img"
+          aria-label={`Accuracy for each of ${data.bars} bars.${
+            weakBarRange
+              ? ` Weakest from bar ${weakBarRange.start} to ${weakBarRange.end}.`
+              : ""
+          }`}
+          className={cn(
+            "flex h-[200px] items-end border-b border-rule",
+            perBarAccuracy.length > 60 ? "gap-px md:gap-0.5" : "gap-1",
+          )}
+        >
+          {perBarAccuracy.map((percent, i) => (
+            <span
+              key={i}
+              title={
+                percent === null
+                  ? `Bar ${i + 1}: not played`
+                  : `Bar ${i + 1}: ${Math.round(percent)}%`
+              }
+              className={cn(
+                "min-w-0 flex-1 rounded-t-[2px]",
+                percent !== null && percent < WEAK_BAR_PERCENT
+                  ? "bg-accent"
+                  : "bg-track",
+              )}
+              style={{ height: `${Math.min(100, Math.max(1, percent ?? 0))}%` }}
+            />
+          ))}
+        </div>
+        <div className="mt-2 flex justify-between text-[13px] text-ink-muted">
+          <span>Bar 1</span>
+          <span>{data.bars}</span>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Facts({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: (readonly [string, string | number])[];
+}) {
+  return (
+    <div className="min-w-0 flex-[1_1_200px]">
+      <h2 className="mb-2 text-[17px] font-semibold tracking-[-0.015em]">
+        {title}
+      </h2>
+      <dl>
+        {rows.map(([label, value]) => (
+          <div
+            key={label}
+            className="flex min-h-11 items-center justify-between gap-3 border-t border-rule text-[15px]"
+          >
+            <dt className="text-ink-muted">{label}</dt>
+            <dd className="text-right font-semibold">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
