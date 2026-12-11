@@ -57,7 +57,7 @@ export function ShowcaseReel() {
         style={{ height: STAGE_HEIGHT * scale }}
       >
         <div
-          className="relative flex flex-col overflow-hidden rounded-sm border border-rule-strong bg-paper-raised shadow-sheet"
+          className="relative flex flex-col overflow-hidden rounded-xl bg-paper-raised shadow-float"
           style={{
             width: STAGE_WIDTH,
             height: STAGE_HEIGHT,
@@ -107,11 +107,11 @@ function StageHeader({ label, index }: { label: string; index: number }) {
           <span className="w-[4px] bg-ink" />
           <span className="w-[1.5px] bg-ink" />
         </span>
-        <span className="font-display text-[15px] font-bold tracking-[-0.01em] text-ink">
+        <span className="text-[15px] font-bold tracking-[-0.01em] text-ink">
           Fretly
         </span>
       </div>
-      <div className="flex items-center gap-3 font-mono text-[9.5px] uppercase tracking-eyebrow text-ink-faint">
+      <div className="flex items-center gap-3 text-xs text-ink-muted">
         <span className="text-ink-muted">{label}</span>
         <span aria-hidden className="h-[9px] w-px bg-rule" />
         <span className="tabular-nums">
@@ -130,7 +130,7 @@ function StageFooter({ caption, stepId }: { caption: string; stepId: string }) {
       <AnimatePresence mode="wait">
         <motion.p
           key={stepId}
-          className="font-display text-[16px] italic text-ink-muted"
+          className="text-[16px] text-ink-muted"
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}

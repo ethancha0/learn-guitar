@@ -37,10 +37,10 @@ import {
  * glyphs in ink, and inverting a score is its own job — so everything drawn on
  * it is stated in fixed ink rather than the themed tokens.
  */
-const SHEET_INK = "#16181c";
-const SHEET_ACCENT = "#b3352b";
-const SHEET_RULE = "rgba(22, 24, 28, 0.3)";
-const SHEET_WASH = "rgba(179, 53, 43, 0.1)";
+const SHEET_INK = "rgb(var(--ink))";
+const SHEET_ACCENT = "rgb(var(--accent))";
+const SHEET_RULE = "rgb(var(--track))";
+const SHEET_WASH = "rgb(var(--accent) / 0.1)";
 
 /** Tab is read top line down, so the strings run high to low. */
 const STRING_LABELS = ["e", "B", "G", "D", "A", "E"];
@@ -89,15 +89,15 @@ export function PlayerStage({ mixerOpen }: { mixerOpen: boolean }) {
 /** The player's title block, on the same engraved rule the real one uses. */
 function Masthead() {
   return (
-    <div className="flex shrink-0 items-end justify-between gap-4 border-b-2 border-rule-strong pb-2.5">
+    <div className="flex shrink-0 items-end justify-between gap-4 border-b border-rule pb-2.5">
       <div className="min-w-0">
-        <p className="font-mono text-[9.5px] uppercase tracking-[0.2em] text-ink-faint">
+        <p className="text-xs text-ink-muted">
           Now playing
         </p>
-        <h2 className="mt-1.5 truncate font-display text-[30px] font-bold leading-none tracking-[-0.025em] text-ink">
+        <h2 className="mt-1.5 truncate text-[30px] font-bold leading-none tracking-[-0.025em] text-ink">
           {REEL_SONG.title}
         </h2>
-        <p className="mt-1 truncate font-display text-[15px] italic text-ink-muted">
+        <p className="mt-1 truncate text-[15px] text-ink-muted">
           {REEL_SONG.artist}
         </p>
       </div>
@@ -121,13 +121,13 @@ function MetaPair({
 }) {
   return (
     <div className="flex flex-col gap-[3px]">
-      <dt className="font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
+      <dt className="text-xs text-ink-muted">
         {label}
       </dt>
       <dd
         className={cn(
-          "font-mono text-[15px] text-ink",
-          tracked && "tracking-[0.14em]",
+          "text-[15px] text-ink",
+          tracked && "",
         )}
       >
         {value}
@@ -143,9 +143,9 @@ function MetaPair({
  */
 function ScoreSheet({ reduced }: { reduced: boolean }) {
   return (
-    <div className="relative min-h-0 flex-1 overflow-hidden rounded-sm border border-ink bg-paper-sheet shadow-sheet">
+    <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border border-rule bg-paper shadow-float">
       <div
-        className="flex items-center justify-between px-4 py-2 font-mono text-[9px] uppercase tracking-label"
+        className="flex items-center justify-between px-4 py-2 text-xs"
         style={{ color: SHEET_INK, opacity: 0.55 }}
       >
         <span>Guitar · Notation + Tab</span>
@@ -203,7 +203,7 @@ function ScoreSheet({ reduced }: { reduced: boolean }) {
 
         <span
           aria-hidden
-          className="absolute left-0 font-display text-[28px] leading-none"
+          className="absolute left-0 text-[28px] leading-none"
           style={{ top: -10, color: SHEET_INK }}
         >
           𝄞
@@ -238,12 +238,12 @@ function ScoreSheet({ reduced }: { reduced: boolean }) {
           <span
             key={label}
             aria-hidden
-            className="absolute left-0 font-mono text-[10px]"
+            className="absolute left-0 text-xs"
             style={{
               top: string * STRING_GAP - 7,
               transform: `translateY(${TAB_TOP}px)`,
               color: SHEET_INK,
-              background: "rgb(var(--paper-sheet))",
+              background: "rgb(var(--paper))",
               paddingRight: 4,
             }}
           >
@@ -320,7 +320,7 @@ function StandardNote({
         className="relative block h-[9px] w-[13px] rounded-full border"
         style={{
           borderColor: SHEET_INK,
-          background: "rgb(var(--paper-sheet))",
+          background: "rgb(var(--paper))",
           transform: "rotate(-18deg)",
         }}
         initial={{ opacity: 0, y: 5 }}
@@ -347,7 +347,7 @@ function StandardNote({
             className="absolute inset-[-1px] rounded-full border"
             style={{
               borderColor: SHEET_ACCENT,
-              background: "rgb(var(--paper-sheet))",
+              background: "rgb(var(--paper))",
             }}
             initial={{ opacity: 0 }}
             animate={{ opacity: [0, 1, 1, 0] }}
@@ -388,8 +388,8 @@ function Fret({
       }}
     >
       <motion.span
-        className="relative block px-[3px] font-mono text-[13px] font-semibold leading-4"
-        style={{ background: "rgb(var(--paper-sheet))", color: SHEET_INK }}
+        className="relative block px-[3px] text-[13px] font-semibold leading-4"
+        style={{ background: "rgb(var(--paper))", color: SHEET_INK }}
         initial={{ opacity: 0, y: 5 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, ease: "easeOut", delay: 0.1 + note.xPct * 0.004 }}
@@ -399,7 +399,7 @@ function Fret({
           <motion.span
             aria-hidden
             className="absolute inset-0 px-[3px]"
-            style={{ background: "rgb(var(--paper-sheet))", color: SHEET_ACCENT }}
+            style={{ background: "rgb(var(--paper))", color: SHEET_ACCENT }}
             initial={{ opacity: 0 }}
             animate={{ opacity: [0, 1, 1, 0] }}
             transition={{
@@ -443,15 +443,15 @@ function Transport({ reduced, slowed }: { reduced: boolean; slowed: boolean }) {
   const played = REEL_SONG.startSec / REEL_SONG.durationSec;
 
   return (
-    <div className="flex h-[46px] shrink-0 items-center gap-4 rounded-sm border border-rule-strong bg-paper-raised px-4">
-      <Button variant="ghost" size="icon" tabIndex={-1} aria-hidden>
+    <div className="flex h-[52px] shrink-0 items-center gap-3 rounded-full bg-paper-raised px-3 shadow-float">
+      <Button variant="ghost" size="iconSm" tabIndex={-1} aria-hidden>
         <SkipBack className="h-4 w-4" />
       </Button>
-      <Button size="icon" tabIndex={-1} aria-hidden>
+      <Button size="iconSm" tabIndex={-1} aria-hidden>
         <Pause className="h-4 w-4" />
       </Button>
 
-      <div className="flex min-w-0 flex-1 items-center gap-3 font-mono text-xs text-ink-muted">
+      <div className="flex min-w-0 flex-1 items-center gap-3 text-xs text-ink-muted">
         <motion.span className="tabular-nums">{clock}</motion.span>
         <div className="h-0.5 flex-1 overflow-hidden bg-track">
           <motion.div
@@ -467,8 +467,8 @@ function Transport({ reduced, slowed }: { reduced: boolean; slowed: boolean }) {
         </span>
       </div>
 
-      <span className="inline-flex items-center gap-1.5 rounded-sm border border-rule px-2 py-1 font-mono text-[10px] uppercase tracking-button text-ink">
-        <Gauge className="h-3 w-3 text-ink-faint" />
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-fill px-2.5 py-1 text-xs text-ink">
+        <Gauge className="h-3 w-3 text-ink-muted" />
         <AnimatePresence mode="wait">
           <motion.span
             key={slowed ? "slow" : "full"}
@@ -483,13 +483,13 @@ function Transport({ reduced, slowed }: { reduced: boolean; slowed: boolean }) {
         </AnimatePresence>
       </span>
 
-      <Button variant="ghost" size="icon" tabIndex={-1} aria-hidden>
+      <Button variant="ghost" size="iconSm" tabIndex={-1} aria-hidden>
         <Repeat className="h-4 w-4" />
       </Button>
       <span
         className={cn(
-          "inline-flex h-[30px] w-[30px] items-center justify-center rounded-sm border",
-          slowed ? engagedKey : "border-rule text-ink",
+          "inline-flex h-[30px] w-[30px] items-center justify-center rounded-full",
+          slowed ? engagedKey : "bg-fill text-ink",
         )}
       >
         <SlidersHorizontal className="h-4 w-4" />
@@ -512,14 +512,14 @@ function MixerPanel({ reduced }: { reduced: boolean }) {
     >
       <div className="ml-6 flex h-full w-[296px] flex-col gap-4 border-l border-rule pl-6">
         <MixerRow delay={0.14}>
-          <p className="font-mono text-[9.5px] uppercase tracking-eyebrow text-ink-faint">
+          <p className="text-xs text-ink-muted">
             Mixer
           </p>
         </MixerRow>
 
         <MixerRow delay={0.22}>
           <div className="flex items-end justify-between">
-            <span className="font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
+            <span className="text-xs text-ink-muted">
               Speed
             </span>
             <SpeedReadout reduced={reduced} />
@@ -537,10 +537,10 @@ function MixerPanel({ reduced }: { reduced: boolean }) {
         {REEL_CHANNELS.map((channel, index) => (
           <MixerRow key={channel.name} delay={0.3 + index * 0.07}>
             <div className="flex items-end justify-between">
-              <span className="font-mono text-[9.5px] uppercase tracking-label text-ink-muted">
+              <span className="text-xs text-ink-muted">
                 {channel.name}
               </span>
-              <span className="font-mono text-[11px] tabular-nums text-ink-faint">
+              <span className="text-xs tabular-nums text-ink-muted">
                 {reduced ? channel.to : channel.from}
               </span>
             </div>
@@ -556,13 +556,13 @@ function MixerPanel({ reduced }: { reduced: boolean }) {
         <div className="mt-auto flex items-center gap-2">
           <span
             className={cn(
-              "inline-flex h-8 items-center rounded-sm border px-3 font-mono text-[10px] uppercase tracking-button transition-colors",
-              tabOnly ? engagedKey : "border-rule text-ink",
+              "inline-flex h-8 items-center rounded-full px-3 text-xs transition-colors",
+              tabOnly ? engagedKey : "bg-fill text-ink",
             )}
           >
             Tab only
           </span>
-          <span className="inline-flex h-8 items-center rounded-sm px-3 font-mono text-[10px] uppercase tracking-button text-ink-faint">
+          <span className="inline-flex h-8 items-center rounded-md px-3 text-xs text-ink-muted">
             Reset
           </span>
         </div>
@@ -608,7 +608,7 @@ function SpeedReadout({ reduced }: { reduced: boolean }) {
   }, [percent, reduced]);
 
   return (
-    <motion.span className="font-display text-[28px] font-bold leading-none tabular-nums text-ink">
+    <motion.span className="text-[28px] font-bold leading-none tabular-nums text-ink">
       {label}
     </motion.span>
   );
@@ -628,9 +628,9 @@ function Fader({
 }) {
   return (
     <div className="relative h-3">
-      <span className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-track" />
+      <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-track" />
       <motion.span
-        className="absolute top-0 h-3 w-[2px] bg-ink"
+        className="absolute top-0 -ml-1.5 h-3 w-3 rounded-full bg-ink"
         initial={{ left: `${reduced ? to : from}%` }}
         animate={{ left: `${to}%` }}
         transition={reduced ? { duration: 0 } : { duration: 0.7, delay, ease: "easeInOut" }}
