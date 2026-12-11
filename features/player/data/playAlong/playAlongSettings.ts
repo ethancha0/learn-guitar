@@ -4,6 +4,7 @@
  * testable without a browser.
  */
 
+import { DEFAULT_TIMING_WINDOW, TIMING_WINDOWS, type TimingWindow } from "./playAlongSession";
 import { DEFAULT_STOP_MODE, STOP_MODES, type StopMode } from "./stability";
 
 export type InputChannel = "both" | "left" | "right";
@@ -13,6 +14,13 @@ export interface PlayAlongSettings {
   deviceId: string;
   channel: InputChannel;
   stopMode: StopMode;
+  /**
+   * Also require the right note. Off = any pluck on time is a hit, which is
+   * steadier while pitch detection is still unreliable on some setups.
+   */
+  checkNotes: boolean;
+  /** How far off the beat still counts as perfect, good, or a hit at all. */
+  timingWindow: TimingWindow;
   /**
    * Measured delay per device, milliseconds, from the calibration clicks. It is
    * the whole round trip (output + input), so it replaces the browser's own
@@ -25,6 +33,8 @@ export const DEFAULT_PLAY_ALONG_SETTINGS: PlayAlongSettings = {
   deviceId: "",
   channel: "both",
   stopMode: DEFAULT_STOP_MODE,
+  checkNotes: false,
+  timingWindow: DEFAULT_TIMING_WINDOW,
   latencyMs: {},
 };
 
@@ -50,6 +60,13 @@ export function sanitizePlayAlongSettings(
     stopMode: STOP_MODES.includes(value?.stopMode as StopMode)
       ? (value!.stopMode as StopMode)
       : DEFAULT_PLAY_ALONG_SETTINGS.stopMode,
+    checkNotes:
+      typeof value?.checkNotes === "boolean"
+        ? value.checkNotes
+        : DEFAULT_PLAY_ALONG_SETTINGS.checkNotes,
+    timingWindow: TIMING_WINDOWS.includes(value?.timingWindow as TimingWindow)
+      ? (value!.timingWindow as TimingWindow)
+      : DEFAULT_PLAY_ALONG_SETTINGS.timingWindow,
     latencyMs,
   };
 }

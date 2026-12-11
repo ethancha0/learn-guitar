@@ -158,3 +158,46 @@ describe("PluckDetector", () => {
     expect(det.reading?.midi).toBe(33);
   });
 });
+
+describe("PluckDetector callbacks", () => {
+  function listen(samples: Float32Array, minFreq = 30) {
+    const onsets: number[] = [];
+    const unclear: number[] = [];
+    const det = new PluckDetector({
+      sampleRate: SR,
+      minFreq,
+      onOnset: (t) => onsets.push(t),
+      onUnclear: (t) => unclear.push(t),
+    });
+    const events: PluckEvent[] = [];
+    for (let i = 0; i < samples.length; i += 128) {
+      events.push(...det.process(samples.subarray(i, i + 128), i / SR));
+    }
+    return { onsets, unclear, events };
+  }
+
+  it("reports each attack at once, with the same time as its named pluck", () => {
+    const seq = [28, 33, 38];
+    const { onsets, unclear, events } = listen(
+      render(seq.map((midi, i) => ({ at: 0.2 + i * 0.3, midi, len: 0.3 })), 1.4),
+    );
+    expect(onsets).toHaveLength(3);
+    expect(unclear).toHaveLength(0);
+    expect(events.map((e) => e.time)).toEqual(onsets);
+  });
+
+  it("hands a pluck it cannot name to onUnclear instead of dropping it", () => {
+    // A low E with the search floor above it: heard, but never named.
+    const { onsets, unclear, events } = listen(render([{ at: 0.2, midi: 28 }], 1), 60);
+    expect(events).toHaveLength(0);
+    expect(onsets).toHaveLength(1);
+    expect(unclear).toEqual(onsets);
+  });
+
+  it("stays quiet on silence", () => {
+    const { onsets, unclear } = listen(render([], 1.5));
+    expect(onsets).toHaveLength(0);
+    expect(unclear).toHaveLength(0);
+  });
+});
+

@@ -9,8 +9,11 @@
  *     waits for the pitch.
  *   - Pitch: YIN on a decimated copy of the signal. A low E has a 24 ms period,
  *     so naming the note takes roughly 50-90 ms after the onset; the event is
- *     emitted late but carries the onset's timestamp. Unclear pitch is dropped,
- *     never reported as a wrong note.
+ *     emitted late but carries the onset's timestamp. Unclear pitch is never
+ *     reported as a wrong note: the pluck is passed to `onUnclear` instead.
+ *
+ * `onOnset` fires the moment an attack is heard, for callers that only care
+ * about timing.
  *
  * Hammer-ons and slides have no energy spike, so after a pluck the detector
  * also watches for a stable change of pitch.
@@ -42,6 +45,10 @@ export interface DetectorOptions {
   maxFreq?: number;
   /** Absolute RMS below which nothing counts as playing. */
   gate?: number;
+  /** An attack was heard at `time` (onset clock), before its pitch is known. */
+  onOnset?: (time: number) => void;
+  /** A pluck at `time` whose pitch could not be named (cut off, or never clear). */
+  onUnclear?: (time: number) => void;
 }
 
 const HOP = 256;
@@ -52,7 +59,8 @@ const ONSET_RATIO = 1.7;
 const HOLD_HOPS = 6;
 const BASELINE_HOPS = 12;
 const REFRACTORY_SEC = 0.06;
-const GIVE_UP_SEC = 0.35;
+/** How long after an onset a pitch is waited for before the pluck is called unclear. */
+export const GIVE_UP_SEC = 0.35;
 
 export function freqToMidi(freq: number): { midi: number; cents: number } {
   const exact = 69 + 12 * Math.log2(freq / 440);
@@ -123,6 +131,8 @@ export class PluckDetector {
   private readonly gateAbs: number;
   private readonly lpAlpha: number;
   private readonly winLen: number;
+  private readonly onOnset?: (time: number) => void;
+  private readonly onUnclear?: (time: number) => void;
 
   // Raw-domain state
   private lp = 0;
@@ -166,6 +176,8 @@ export class PluckDetector {
     this.minFreq = opts.minFreq ?? 30;
     this.maxFreq = opts.maxFreq ?? 500;
     this.gateAbs = opts.gate ?? 0.012;
+    this.onOnset = opts.onOnset;
+    this.onUnclear = opts.onUnclear;
     this.lpAlpha = 1 - Math.exp((-2 * Math.PI * 1000) / this.sr);
     const maxTau = Math.ceil(this.decRate / this.minFreq);
     this.winLen = Math.max(640, maxTau * 2) + maxTau;
@@ -260,6 +272,9 @@ export class PluckDetector {
       hopTime - this.lastOnset > REFRACTORY_SEC
     ) {
       this.lastOnset = hopTime;
+      // A new attack cut the previous one off before it was named.
+      if (this.pending) this.onUnclear?.(this.pending.time);
+      this.onOnset?.(hopTime);
       this.pending = { time: hopTime, since: this.decTotal, candidate: null, agree: 0 };
       this.changeCand = null;
     }
@@ -289,6 +304,7 @@ export class PluckDetector {
   private tryName(out: PluckEvent[], hopTime: number): void {
     const p = this.pending!;
     if (hopTime - p.time > GIVE_UP_SEC) {
+      this.onUnclear?.(p.time);
       this.pending = null;
       return;
     }

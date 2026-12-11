@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PlayAlongSession, type ScoreNote } from "./playAlongSession";
+import { PlayAlongSession, TIMING_WINDOW_CONFIG, type ScoreNote } from "./playAlongSession";
 
 /** Notes every half second starting at t=1, bars of 4 notes. */
 function song(midis: number[]): ScoreNote[] {
@@ -234,5 +234,56 @@ describe("summary", () => {
     s.begin(0);
     expect(s.summary().accuracy).toBe(0);
     expect(s.summary().weakRange).toBeNull();
+  });
+});
+
+describe("timing only and unclear plucks", () => {
+  it("counts a pluck with no pitch as the nearest note, on timing alone", () => {
+    const s = new PlayAlongSession(song([28, 33]));
+    s.begin(0);
+    const r = s.pluck({ mediaTime: at(0) + 0.01, midi: null })[0];
+    expect(r.verdict).toBe("perfect");
+    expect(r.final).toBe(true);
+    expect(s.pluck({ mediaTime: at(1) - 0.15, midi: null })[0].verdict).toBe("early");
+  });
+
+  it("lets a pitchless pluck fix a provisional wrong note", () => {
+    const s = new PlayAlongSession(song([28]));
+    s.begin(0);
+    s.pluck({ mediaTime: at(0), midi: 30 });
+    expect(s.pluck({ mediaTime: at(0) + 0.05, midi: null })[0].verdict).toBe("perfect");
+  });
+});
+
+describe("timing windows", () => {
+  it("is more forgiving when relaxed or loose", () => {
+    const offset = 0.15;
+    const verdictFor = (w: keyof typeof TIMING_WINDOW_CONFIG) => {
+      const s = new PlayAlongSession(song([28]), TIMING_WINDOW_CONFIG[w]);
+      s.begin(0);
+      return s.pluck({ mediaTime: at(0) + offset, midi: 28 })[0]?.verdict ?? "ignored";
+    };
+    expect(verdictFor("tight")).toBe("late");
+    expect(verdictFor("normal")).toBe("late");
+    expect(verdictFor("relaxed")).toBe("good");
+    expect(verdictFor("loose")).toBe("good");
+  });
+
+  it("counts a pluck further off the beat when loose", () => {
+    const off = 0.3;
+    const tight = new PlayAlongSession(song([28]), TIMING_WINDOW_CONFIG.normal);
+    tight.begin(0);
+    expect(tight.pluck({ mediaTime: at(0) + off, midi: 28 })).toEqual([]);
+    const loose = new PlayAlongSession(song([28]), TIMING_WINDOW_CONFIG.loose);
+    loose.begin(0);
+    expect(loose.pluck({ mediaTime: at(0) + off, midi: 28 })[0].verdict).toBe("late");
+  });
+
+  it("can change windows mid-run", () => {
+    const s = new PlayAlongSession(song([28, 28]));
+    s.begin(0);
+    expect(s.pluck({ mediaTime: at(0) + 0.1, midi: 28 })[0].verdict).toBe("good");
+    s.setWindows(TIMING_WINDOW_CONFIG.loose);
+    expect(s.pluck({ mediaTime: at(1) + 0.1, midi: 28 })[0].verdict).toBe("perfect");
   });
 });

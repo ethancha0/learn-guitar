@@ -30,10 +30,11 @@ import {
   listInputDevices,
   type InputDevice,
 } from "./bassInput";
-import { midiToFreq, type PitchReading, type PluckEvent } from "./pluckDetector";
+import { GIVE_UP_SEC, midiToFreq, type PitchReading, type PluckEvent } from "./pluckDetector";
 import {
   noteKey,
   PlayAlongSession,
+  TIMING_WINDOW_CONFIG,
   type NoteResult,
   type ScoreNote,
   type Summary,
@@ -95,6 +96,8 @@ interface Args {
   prepare?: boolean;
   tabData: string;
   selectedTrack: number;
+  /** Open-string MIDI numbers of the shown part, so the tuner hears every string. */
+  tuning?: readonly number[];
   syncMap: SyncMap | null;
   audioRef: RefObject<HTMLAudioElement | null>;
   hasBacking: boolean;
@@ -168,9 +171,11 @@ export function usePlayAlong(a: Args) {
 
   // --- input ---------------------------------------------------------------
 
+  // Low enough for the song's lowest note and for every open string, or the
+  // tuner cannot hear a low E that the song happens not to use.
   const minFreq = (() => {
-    if (!notes.length) return 30;
-    const low = Math.min(...notes.map((n) => n.midi));
+    const low = Math.min(...notes.map((n) => n.midi), ...(a.tuning ?? []));
+    if (!Number.isFinite(low)) return 30;
     return Math.max(MIN_FREQ_FLOOR, midiToFreq(low) * 0.85);
   })();
   const minFreqRef = useRef(minFreq);
@@ -239,6 +244,13 @@ export function usePlayAlong(a: Args) {
     const saved = settingsRef.current.latencyMs[deviceKey()];
     return saved !== undefined ? saved / 1000 : input.estimatedLatencySec;
   };
+  /**
+   * Time after a note's window before it is called missed. Checking notes has
+   * to wait for a pluck whose pitch never came clear, which is only reported
+   * once the detector gives up on it.
+   */
+  const graceSec = () =>
+    (settingsRef.current.checkNotes ? GIVE_UP_SEC + 0.08 : 0.12) + latencySec();
 
   // --- notes ---------------------------------------------------------------
 
@@ -318,12 +330,23 @@ export function usePlayAlong(a: Args) {
   useEffect(() => {
     keyById.current = new Map(notes.map((n) => [n.id, n.key]));
     noteById.current = new Map(notes.map((n) => [n.id, n]));
-    sessionRef.current = notes.length ? new PlayAlongSession(notes) : null;
+    sessionRef.current = notes.length
+      ? new PlayAlongSession(notes, TIMING_WINDOW_CONFIG[settingsRef.current.timingWindow])
+      : null;
     monitorRef.current.reset();
     setMarks(new Map());
     setLastResult(null);
     setStats({ streak: 0, accuracy: 0, judged: 0, steady: 1 });
   }, [notes]);
+
+  // Scoring settings apply to the running session straight away.
+  useEffect(() => {
+    const session = sessionRef.current;
+    if (!session) return;
+    session.setWindows(TIMING_WINDOW_CONFIG[settings.timingWindow]);
+    session.setGrace(graceSec());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.timingWindow, settings.checkNotes, notes]);
 
   const buildStop = useCallback((): StopInfo => {
     const s = settingsRef.current;
@@ -411,7 +434,7 @@ export function usePlayAlong(a: Args) {
     let lastMedia = audio.currentTime;
 
     const rate = () => audio.playbackRate || 1;
-    const syncGrace = () => session.setGrace(0.12 + latencySec());
+    const syncGrace = () => session.setGrace(graceSec());
     syncGrace();
     session.setRate(rate());
 
@@ -492,16 +515,34 @@ export function usePlayAlong(a: Args) {
     audio.addEventListener("ended", onEnded);
     if (!audio.paused) onPlay();
 
-    const off = input.onPluck((ev: PluckEvent) => {
-      if (audio.paused) return;
+    // Every listener stays attached and asks the setting each time, so switching
+    // between timing only and checking notes never restarts the run.
+    const judge = (time: number, midi: number | null) => {
       pluckTimesRef.current.push(performance.now());
       if (pluckTimesRef.current.length > 32) pluckTimesRef.current.shift();
-      const media = clock.mediaTimeAt(ev.time - latencySec());
-      applyChanges(session.pluck({ mediaTime: media, midi: ev.midi }));
-    });
+      const media = clock.mediaTimeAt(time - latencySec());
+      applyChanges(session.pluck({ mediaTime: media, midi }));
+    };
+    const checking = () => settingsRef.current.checkNotes;
+    const offs = [
+      // Timing only: every attack counts, judged the instant it is heard.
+      input.onOnset((time) => {
+        if (!audio.paused && !checking()) judge(time, null);
+      }),
+      input.onPluck((ev: PluckEvent) => {
+        if (audio.paused) return;
+        if (checking()) judge(ev.time, ev.midi);
+        // A hammer-on or slide has no attack, so timing only counts it here.
+        else if (ev.kind === "change") judge(ev.time, null);
+      }),
+      // Heard, but the note never came clear: judge it on timing, not as wrong.
+      input.onUnclear((time) => {
+        if (!audio.paused && checking()) judge(time, null);
+      }),
+    ];
 
     return () => {
-      off();
+      offs.forEach((off) => off());
       cancelAnimationFrame(raf);
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);

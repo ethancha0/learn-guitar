@@ -14,6 +14,11 @@ import {
 import { runCalibration } from "@/features/player/data/playAlong/calibrate";
 import { centsText, midiName } from "@/features/player/data/playAlong/describe";
 import type { InputChannel } from "@/features/player/data/playAlong/playAlongSettings";
+import {
+  TIMING_WINDOW_CONFIG,
+  TIMING_WINDOWS,
+  type TimingWindow,
+} from "@/features/player/data/playAlong/playAlongSession";
 import { STOP_MODES, type StopMode } from "@/features/player/data/playAlong/stability";
 import {
   useInputMeter,
@@ -40,6 +45,26 @@ const STOP_HELP: Record<StopMode, string> = {
   normal: "Ends the run when about half your recent notes slip.",
   strict: "Ends the run after a short rough patch.",
 };
+const LISTEN_OPTIONS: { id: "timing" | "notes"; label: string }[] = [
+  { id: "timing", label: "Timing only" },
+  { id: "notes", label: "Timing and notes" },
+];
+const LISTEN_HELP = {
+  timing: "Any pluck on the beat counts, whichever note it is.",
+  notes:
+    "Plucks also need the right note. One it can’t make out still counts for its timing.",
+};
+const TIMING_LABEL: Record<TimingWindow, string> = {
+  tight: "Tight",
+  normal: "Normal",
+  relaxed: "Relaxed",
+  loose: "Loose",
+};
+function timingHelp(w: TimingWindow): string {
+  const c = TIMING_WINDOW_CONFIG[w];
+  const ms = (sec: number) => Math.round(sec * 1000);
+  return `Perfect within ${ms(c.perfectSec)} ms of the beat, good within ${ms(c.goodSec)} ms, and counted up to ${ms(c.hitWindowSec)} ms off.`;
+}
 const METER_BARS = 24;
 
 function Segmented<T extends string>({
@@ -286,6 +311,36 @@ export function PlayAlongSetupDialog({
             {measuring ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {measuring ? "Listening" : saved !== undefined ? "Measure again" : "Measure"}
           </Button>
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <div>
+            <h3 className="text-[17px] font-semibold">Listen for</h3>
+            <p className="mt-1 text-sm leading-5 text-ink-muted">
+              {LISTEN_HELP[pa.settings.checkNotes ? "notes" : "timing"]}
+            </p>
+          </div>
+          <Segmented
+            label="Listen for"
+            value={pa.settings.checkNotes ? "notes" : "timing"}
+            options={LISTEN_OPTIONS}
+            onChange={(v) => pa.updateSettings({ checkNotes: v === "notes" })}
+          />
+        </section>
+
+        <section className="flex flex-col gap-3">
+          <div>
+            <h3 className="text-[17px] font-semibold">Timing window</h3>
+            <p className="mt-1 text-sm leading-5 text-ink-muted">
+              {timingHelp(pa.settings.timingWindow)}
+            </p>
+          </div>
+          <Segmented
+            label="Timing window"
+            value={pa.settings.timingWindow}
+            options={TIMING_WINDOWS.map((w) => ({ id: w, label: TIMING_LABEL[w] }))}
+            onChange={(timingWindow) => pa.updateSettings({ timingWindow })}
+          />
         </section>
 
         <section className="flex flex-col gap-3">

@@ -89,6 +89,8 @@ export class BassInput {
   private sink: GainNode | null = null;
   private detector: PluckDetector | null = null;
   private readonly pluckListeners = new Set<(e: PluckEvent) => void>();
+  private readonly onsetListeners = new Set<(time: number) => void>();
+  private readonly unclearListeners = new Set<(time: number) => void>();
   private ctx: AudioContext | null = null;
   /** Browser's own estimate of input latency, seconds. */
   private inputLatencySec = 0;
@@ -121,9 +123,22 @@ export class BassInput {
     return out + this.inputLatencySec;
   }
 
+  /** A pluck whose note was named (or a legato change of note). */
   onPluck(fn: (e: PluckEvent) => void): () => void {
     this.pluckListeners.add(fn);
     return () => this.pluckListeners.delete(fn);
+  }
+
+  /** Any attack, the moment it is heard, pitch or not. Time is on the context clock. */
+  onOnset(fn: (time: number) => void): () => void {
+    this.onsetListeners.add(fn);
+    return () => this.onsetListeners.delete(fn);
+  }
+
+  /** A pluck heard but whose note could not be made out. Time is its onset. */
+  onUnclear(fn: (time: number) => void): () => void {
+    this.unclearListeners.add(fn);
+    return () => this.unclearListeners.delete(fn);
   }
 
   async start(opts: StartOptions): Promise<void> {
@@ -173,7 +188,12 @@ export class BassInput {
     const latency = (track?.getSettings() as { latency?: number } | undefined)?.latency;
     this.inputLatencySec = typeof latency === "number" && latency > 0 ? latency : 0.01;
 
-    this.detector = new PluckDetector({ sampleRate: ctx.sampleRate, minFreq: opts.minFreq ?? 30 });
+    this.detector = new PluckDetector({
+      sampleRate: ctx.sampleRate,
+      minFreq: opts.minFreq ?? 30,
+      onOnset: (t) => this.onsetListeners.forEach((fn) => fn(t)),
+      onUnclear: (t) => this.unclearListeners.forEach((fn) => fn(t)),
+    });
     this.source = ctx.createMediaStreamSource(stream);
     this.node = new AudioWorkletNode(ctx, "bass-capture", {
       numberOfInputs: 1,
