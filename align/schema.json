@@ -18,6 +18,8 @@
     "method": {
       "type": "string",
       "examples": [
+        "dtw:mrmsdtw+refine",
+        "dtw:mrmsdtw+anchors+refine",
         "dtw:mrmsdtw",
         "offset"
       ]
@@ -47,7 +49,7 @@
     },
     "points": {
       "type": "array",
-      "description": "Monotone score\u2192audio mapping, seconds, clipped to the score end. The SINGLE source of truth: the client derives alphaTab FlatSyncPoints from this (simplified + terminal-anchored). Empty when status=failed.",
+      "description": "Monotone score\u2192audio mapping, seconds, clipped to the score end. The SINGLE source of truth: the client derives alphaTab FlatSyncPoints from this (simplified + terminal-anchored). Empty when status=failed. With refinement (method ending +refine), one point per beat.",
       "items": {
         "type": "object",
         "required": [
@@ -188,6 +190,38 @@
         "snapWindowMs": {
           "type": "number",
           "description": "Half-width of the onset search, derived from the score tempo."
+        },
+        "refineEvidenceMedian": {
+          "type": "number",
+          "description": "Median correlation between the rendered score and the recording at the chosen offset of each beat (refine.py). Below ~0.15 the audio says little."
+        },
+        "refineEvidenceP10": {
+          "type": "number"
+        },
+        "refineAmbiguousShare": {
+          "type": "number",
+          "description": "Share of beats whose audio fits an offset a beat or more away about as well as the chosen one. Above AMBIGUOUS_SHARE_LIMIT (0.2) the map is low-confidence; those spans are listed first in suspectRegions."
+        },
+        "refineDtwDisagreeShare": {
+          "type": "number",
+          "description": "Share of beats refinement moved more than a sixteenth from the DTW path."
+        },
+        "refineTempoRatio": {
+          "type": "number"
+        },
+        "refineSearchSec": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Offsets searched around the reference line, seconds."
+        },
+        "refineBeats": {
+          "type": "integer"
+        },
+        "refineSkipped": {
+          "type": "string",
+          "description": "Why the map is DTW-only, when refinement did not run."
         }
       }
     }

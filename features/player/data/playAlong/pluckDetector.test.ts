@@ -186,6 +186,24 @@ describe("PluckDetector callbacks", () => {
     expect(events.map((e) => e.time)).toEqual(onsets);
   });
 
+  it("reports closely spaced, overlapping picked attacks", () => {
+    // 50 ms spacing is faster than the former 60 ms refractory period. The
+    // notes deliberately ring into one another, as they do in a real run. Add
+    // a brief pick transient: a real re-picked string has this broadband
+    // attack, unlike an ideal sum of sustained sine waves.
+    const at = [0.2, 0.25, 0.3, 0.35];
+    const samples = render(at.map((time) => ({ at: time, midi: 31, len: 0.35 })), 1);
+    for (const time of at) {
+      const start = Math.round(time * SR);
+      for (let i = 0; i < SR * 0.004; i++) {
+        samples[start + i] += (i % 2 ? 0.18 : -0.18) * Math.exp(-i / 30);
+      }
+    }
+    const { onsets } = listen(samples);
+    expect(onsets).toHaveLength(at.length);
+    onsets.forEach((time, i) => expect(Math.abs(time - at[i])).toBeLessThan(0.02));
+  });
+
   it("hands a pluck it cannot name to onUnclear instead of dropping it", () => {
     // A low E with the search floor above it: heard, but never named.
     const { onsets, unclear, events } = listen(render([{ at: 0.2, midi: 28 }], 1), 60);

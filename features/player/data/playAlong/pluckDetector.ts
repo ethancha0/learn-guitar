@@ -58,7 +58,14 @@ const ONSET_RATIO = 1.7;
 /** Peak-hold span, hops. Must cover a good part of a 30 Hz period (33 ms). */
 const HOLD_HOPS = 6;
 const BASELINE_HOPS = 12;
-const REFRACTORY_SEC = 0.06;
+/**
+ * The old 60 ms refractory period made dense picked runs physically
+ * undetectable. Keep a much shorter minimum interval to reject duplicate
+ * peaks from one attack, then require a fresh transient for close re-triggers.
+ */
+const MIN_RETRIGGER_SEC = 0.03;
+const FAST_RETRIGGER_SEC = 0.12;
+const FAST_RETRIGGER_RATIO = 1.05;
 /** How long after an onset a pitch is waited for before the pluck is called unclear. */
 export const GIVE_UP_SEC = 0.35;
 
@@ -156,6 +163,8 @@ export class PluckDetector {
   private readonly envHist: number[] = [];
   private floor = 0;
   private lastOnset = -Infinity;
+  /** Raw peak from the previous hop, used to spot a new close attack. */
+  private previousHopPeak = 0;
 
   // Pitch state
   private pending: { time: number; since: number; candidate: number | null; agree: number } | null =
@@ -194,6 +203,7 @@ export class PluckDetector {
     this.envHist.length = 0;
     this.floor = 0;
     this.lastOnset = -Infinity;
+    this.previousHopPeak = 0;
     this.pending = null;
     this.current = null;
     this.changeCand = null;
@@ -265,11 +275,19 @@ export class PluckDetector {
     const rms = env;
 
     const hopTime = this.hopStart;
+    const sinceOnset = hopTime - this.lastOnset;
+    // A rapidly re-picked string often never returns to the old baseline, so
+    // `rms > baseline * ONSET_RATIO` alone misses it. Its new attack still
+    // creates a sharp raw-peak increase over the immediately previous hop.
+    const freshAttack = rms > baseline * ONSET_RATIO;
+    const closeRetrigger =
+      sinceOnset <= FAST_RETRIGGER_SEC &&
+      hopPeak > this.previousHopPeak * FAST_RETRIGGER_RATIO;
     if (
       rms > gate &&
       hopPeak >= rms &&
-      rms > baseline * ONSET_RATIO &&
-      hopTime - this.lastOnset > REFRACTORY_SEC
+      (freshAttack || closeRetrigger) &&
+      sinceOnset > MIN_RETRIGGER_SEC
     ) {
       this.lastOnset = hopTime;
       // A new attack cut the previous one off before it was named.
@@ -278,6 +296,7 @@ export class PluckDetector {
       this.pending = { time: hopTime, since: this.decTotal, candidate: null, agree: 0 };
       this.changeCand = null;
     }
+    this.previousHopPeak = hopPeak;
 
     if (rms < gate * 0.6 && !this.pending) {
       this.current = null;
