@@ -227,7 +227,7 @@ async function align(req: AlignmentRequest): Promise<AlignmentJob> {
 
   setJob(req.songId, {
     state: "running",
-    message: "Running DTW alignment… (this can take a minute)",
+    message: "Matching the tab to the recording. This can take a minute.",
   });
 
   const existing = getAudioSync(req.songId)?.syncMap;

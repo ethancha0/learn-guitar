@@ -116,7 +116,7 @@ export function SyncDiagnostics({
   return (
     <aside className="fixed right-0 top-0 z-50 flex h-dvh w-80 flex-col gap-3 overflow-y-auto border-l border-rule bg-paper-raised p-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-zinc-200">Sync diagnostics</h2>
+        <h2 className="text-sm font-semibold text-ink">Sync diagnostics</h2>
         <Button variant="ghost" size="icon" aria-label="Hide" onClick={onClose}>
           <X className="h-4 w-4" />
         </Button>
@@ -125,12 +125,12 @@ export function SyncDiagnostics({
       {/* Unmissable: which mapping is really driving playback. */}
       <div
         className={cn(
-          "rounded-sm px-3 py-2 text-xs font-semibold",
+          "rounded-md px-3 py-2 text-xs font-semibold",
           syncSource === "dtw"
             ? "bg-accent/15 text-accent"
             : syncSource === "offset"
-              ? "bg-amber-500/15 text-amber-300"
-              : "bg-red-500/15 text-red-300",
+              ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+              : "bg-red-500/15 text-red-700 dark:text-red-400",
         )}
       >
         {syncSource === "dtw"
@@ -140,36 +140,36 @@ export function SyncDiagnostics({
             : "No sync map yet"}
       </div>
       {syncWarning && (
-        <p className="rounded-sm bg-red-500/10 px-3 py-2 text-[11px] leading-snug text-red-300">
+        <p className="rounded-md bg-red-500/10 px-3 py-2 text-xs leading-snug text-red-700 dark:text-red-400">
           {syncWarning}
         </p>
       )}
 
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-zinc-400">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-ink-muted">
         <dt>Method</dt>
-        <dd className="text-right text-zinc-200">{method}</dd>
+        <dd className="text-right text-ink">{method}</dd>
         <dt>Sync points (map)</dt>
-        <dd className="text-right text-zinc-200">{map?.points.length ?? 0}</dd>
+        <dd className="text-right text-ink">{map?.points.length ?? 0}</dd>
         <dt>→ sent to alphaTab</dt>
-        <dd className="text-right text-zinc-200">{appliedPointCount}</dd>
+        <dd className="text-right text-ink">{appliedPointCount}</dd>
         <dt>Score duration</dt>
-        <dd className="text-right tabular-nums text-zinc-200">
+        <dd className="text-right tabular-nums text-ink">
           {scoreDurationSec.toFixed(1)}s
         </dd>
         <dt>Audio duration</dt>
-        <dd className="text-right tabular-nums text-zinc-200">
+        <dd className="text-right tabular-nums text-ink">
           {audioDurationSec.toFixed(1)}s
         </dd>
         <dt>Score time</dt>
-        <dd className="text-right tabular-nums text-zinc-200">
+        <dd className="text-right tabular-nums text-ink">
           {scoreTimeSec.toFixed(3)}s
         </dd>
         <dt>Audio time</dt>
-        <dd className="text-right tabular-nums text-zinc-200">
+        <dd className="text-right tabular-nums text-ink">
           {audioTimeSec.toFixed(3)}s
         </dd>
         <dt>Mapped audio</dt>
-        <dd className="text-right tabular-nums text-zinc-200">
+        <dd className="text-right tabular-nums text-ink">
           {mappedAudio.toFixed(3)}s
         </dd>
         <dt>Error</dt>
@@ -183,7 +183,7 @@ export function SyncDiagnostics({
           {errorMs.toFixed(0)} ms
         </dd>
         <dt>Local rate</dt>
-        <dd className="text-right tabular-nums text-zinc-200">
+        <dd className="text-right tabular-nums text-ink">
           {rate.toFixed(4)}×
         </dd>
       </dl>
@@ -191,23 +191,23 @@ export function SyncDiagnostics({
       {/* Probe the mapping at fixed fractions. A pure linear fallback shows a
           constant lag; a real DTW map shows the lag moving. */}
       {map && scoreDurationSec > 0 && (
-        <table className="w-full text-left text-[11px] tabular-nums">
-          <thead className="text-zinc-500">
+        <table className="w-full text-left text-xs tabular-nums">
+          <thead className="text-ink-muted">
             <tr>
               <th className="py-0.5 pr-2 font-normal">Score</th>
               <th className="py-0.5 pr-2 font-normal">→ Audio</th>
               <th className="py-0.5 font-normal">Lag</th>
             </tr>
           </thead>
-          <tbody className="text-zinc-300">
+          <tbody className="text-ink-muted">
             {[0, 0.25, 0.5, 0.75, 1].map((f) => {
               const s = scoreDurationSec * f;
               const a = map.scoreTimeToAudioTime(s);
               return (
                 <tr key={f}>
                   <td className="py-0.5 pr-2">{s.toFixed(2)}s</td>
-                  <td className="py-0.5 pr-2 text-zinc-100">{a.toFixed(2)}s</td>
-                  <td className="py-0.5 text-zinc-500">
+                  <td className="py-0.5 pr-2 text-ink">{a.toFixed(2)}s</td>
+                  <td className="py-0.5 text-ink-muted">
                     {a - s >= 0 ? "+" : ""}
                     {(a - s).toFixed(2)}s
                   </td>
@@ -218,7 +218,7 @@ export function SyncDiagnostics({
         </table>
       )}
 
-      <div className="rounded-sm border border-rule bg-paper p-2">
+      <div className="rounded-md border border-rule bg-paper p-2">
         <svg
           width={W}
           height={H}
@@ -228,11 +228,11 @@ export function SyncDiagnostics({
           aria-label="Score-time to audio-time warping curve"
         >
           <rect x={0} y={0} width={W} height={H} fill="transparent" />
-          <path d={diagPath} stroke="#3f3f46" strokeWidth={1} fill="none" strokeDasharray="3 3" />
-          <path d={path} stroke="#16181c" strokeWidth={1.5} fill="none" />
-          {dot && <circle cx={dx} cy={dy} r={3} fill="#f4f4f5" />}
+          <path d={diagPath} stroke="rgb(var(--track))" strokeWidth={1} fill="none" strokeDasharray="3 3" />
+          <path d={path} stroke="rgb(var(--ink))" strokeWidth={1.5} fill="none" />
+          {dot && <circle cx={dx} cy={dy} r={3} fill="rgb(var(--accent))" />}
         </svg>
-        <p className="mt-1 text-[10px] text-zinc-500">
+        <p className="mt-1 text-xs text-ink-muted">
           x = score time, y = audio time. Dashed = identical tempo. Slope
           changes = local tempo differences.
         </p>
@@ -243,25 +243,25 @@ export function SyncDiagnostics({
           the sync-debug page and playback. */}
       {map && anchors.length > 0 && (
         <div className="flex flex-col gap-1">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+          <h3 className="text-xs font-semibold text-ink-muted">
             Anchors ({anchors.length})
           </h3>
-          <table className="w-full text-left text-[11px] tabular-nums">
-            <thead className="text-zinc-500">
+          <table className="w-full text-left text-xs tabular-nums">
+            <thead className="text-ink-muted">
               <tr>
                 <th className="py-0.5 pr-2 font-normal">Score</th>
                 <th className="py-0.5 pr-2 font-normal">Target</th>
                 <th className="py-0.5 font-normal">Map is off by</th>
               </tr>
             </thead>
-            <tbody className="text-zinc-300">
+            <tbody className="text-ink-muted">
               {anchors.map((a) => {
                 const landed = map.scoreTimeToAudioTime(a.scoreTime);
                 const deltaMs = (landed - a.audioTime) * 1000;
                 return (
                   <tr key={a.scoreTime}>
                     <td className="py-0.5 pr-2">{a.scoreTime.toFixed(2)}s</td>
-                    <td className="py-0.5 pr-2 text-zinc-100">
+                    <td className="py-0.5 pr-2 text-ink">
                       {a.audioTime.toFixed(2)}s
                     </td>
                     <td
@@ -269,7 +269,7 @@ export function SyncDiagnostics({
                         "py-0.5",
                         Math.abs(deltaMs) <= ANCHOR_TOLERANCE_MS
                           ? "text-accent"
-                          : "text-amber-400",
+                          : "text-amber-700 dark:text-amber-400",
                       )}
                     >
                       {deltaMs >= 0 ? "+" : ""}
@@ -285,16 +285,16 @@ export function SyncDiagnostics({
 
       <div className="flex flex-col gap-1.5">
         <Button
-          variant="outline"
+          variant="secondary"
           size="sm"
           onClick={() => setVerify(onVerifyTransfer())}
         >
           Verify transfer to alphaTab
         </Button>
         {verify && (
-          <div className="rounded-sm border border-rule bg-paper p-2 text-[11px] leading-snug">
+          <div className="rounded-md border border-rule bg-paper p-2 text-xs leading-snug">
             {"error" in verify ? (
-              <p className="text-amber-300">{verify.error}</p>
+              <p className="text-amber-700 dark:text-amber-400">{verify.error}</p>
             ) : (
               <>
                 <p
@@ -306,14 +306,14 @@ export function SyncDiagnostics({
                   {verify.maxAbsDeltaMs} ms / mean {verify.meanAbsDeltaMs} ms off
                   the map
                 </p>
-                <p className="mt-1 text-zinc-400">{verify.verdict}</p>
+                <p className="mt-1 text-ink-muted">{verify.verdict}</p>
               </>
             )}
           </div>
         )}
         {alignment.mode !== "unavailable" ? (
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={onRunDtw}
             disabled={dtwRunning}
@@ -325,35 +325,35 @@ export function SyncDiagnostics({
                 : "Run DTW alignment"}
           </Button>
         ) : (
-          <p className="text-[11px] leading-snug text-zinc-500">
+          <p className="text-xs leading-snug text-ink-muted">
             {alignment.message ??
               "Alignment is not available on this deployment."}
           </p>
         )}
         {alignment.mode === "dispatch" && (
-          <p className="text-[11px] leading-snug text-zinc-500">
+          <p className="text-xs leading-snug text-ink-muted">
             Alignment runs on GitHub Actions and takes a few minutes. The map
             appears here when the run finishes, or next time you open the song.
           </p>
         )}
         {message && (
-          <p className="text-[11px] leading-snug text-zinc-400">{message}</p>
+          <p className="text-xs leading-snug text-ink-muted">{message}</p>
         )}
         <Link
           href={`/sync-debug/${songId}`}
-          className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline"
+          className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
         >
           <ExternalLink className="h-3 w-3" />
           Open sync-debug page (waveform + markers + click overlay)
         </Link>
-        <p className="text-[11px] leading-snug text-zinc-500">
+        <p className="text-xs leading-snug text-ink-muted">
           Also available in the console: <code>window.__syncDebug()</code>,{" "}
           <code>window.__syncVerify()</code>
         </p>
       </div>
 
       {map?.diagnostics && (
-        <pre className="max-h-40 overflow-auto rounded-sm bg-paper p-2 text-[10px] text-zinc-400">
+        <pre className="max-h-40 overflow-auto rounded-md bg-paper p-2 text-xs text-ink-muted">
           {JSON.stringify(map.diagnostics, null, 2)}
         </pre>
       )}

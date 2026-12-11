@@ -1,22 +1,11 @@
 "use client";
 
-import {
-  Volume2,
-  VolumeX,
-  Eye,
-  EyeOff,
-  RotateCcw,
-  Music2,
-  AudioWaveform,
-  Guitar,
-  Gauge,
-  Music,
-  Palette,
-  Type,
-  Timer,
-  X,
-} from "lucide-react";
+import { Check, ChevronRight, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { PanelSection } from "@/components/ui/PanelSection";
+import { Select } from "@/components/ui/Select";
+import { Slider } from "@/components/ui/Slider";
+import { SwitchRow } from "@/components/ui/Switch";
 import { cn } from "@/lib/cn";
 import type { ScoreAppearance } from "@/features/library/data/songStore";
 import {
@@ -25,6 +14,7 @@ import {
   SPEED_SLIDER_MAX,
 } from "@/features/player/data/playbackSpeed";
 import { AudioOffsetControl } from "./AudioOffsetControl";
+import { LevelControl } from "./LevelControl";
 import {
   mediaVolumeIsSettable,
   useAudioContextState,
@@ -40,8 +30,6 @@ export interface MixerTrack {
 }
 
 interface MixerProps {
-  /** True while the imported mp3 is the clock (synth instruments are silent). */
-  recordMode: boolean;
   /** Speed label (can exceed 100%) and slider position (capped at 100%). */
   speedPercent: number;
   speedSliderPercent: number;
@@ -51,6 +39,11 @@ interface MixerProps {
   onTabOnlyToggle: () => void;
   tabOnlyDisabled?: boolean;
   scoreAppearance: ScoreAppearance;
+  /** Colours as drawn now, which follow the theme until one is picked. */
+  scoreColors: Pick<
+    ScoreAppearance,
+    "sheetColor" | "inkColor" | "staffLineColor" | "barNumberColor"
+  >;
   onScoreAppearance: (appearance: ScoreAppearance) => void;
   onScoreAppearanceReset: () => void;
   /** A bar of metronome clicks before playback starts. */
@@ -77,35 +70,7 @@ interface MixerProps {
   tracks: MixerTrack[];
   shownTrackIndex: number;
   onShowTrack: (index: number) => void;
-  onTrackVolume: (index: number, v: number) => void;
-  onTrackMute: (index: number, muted: boolean) => void;
-  onTrackSolo: (index: number, soloed: boolean) => void;
   onClose: () => void;
-}
-
-function VolumeSlider({
-  value,
-  max,
-  onChange,
-  ariaLabel,
-}: {
-  value: number;
-  max: number;
-  onChange: (v: number) => void;
-  ariaLabel: string;
-}) {
-  return (
-    <input
-      type="range"
-      min={0}
-      max={max}
-      step={0.01}
-      value={value}
-      aria-label={ariaLabel}
-      onChange={(e) => onChange(Number(e.target.value))}
-      className="slider-hairline h-0.5 w-full cursor-pointer"
-    />
-  );
 }
 
 function SettingSlider({
@@ -114,35 +79,34 @@ function SettingSlider({
   min,
   max,
   step,
-  unit,
+  format,
   onChange,
+  disabled,
 }: {
   label: string;
   value: number;
   min: number;
   max: number;
   step: number;
-  unit?: string;
+  format: (v: number) => string;
   onChange: (v: number) => void;
+  disabled?: boolean;
 }) {
   return (
-    <label className="flex flex-col gap-1.5 rounded-sm border border-rule bg-paper px-3 py-2.5">
-      <span className="flex items-center gap-2">
-        <span className="flex-1 text-xs font-medium text-ink">{label}</span>
-        <span className="text-xs tabular-nums text-ink-muted">
-          {value}
-          {unit}
-        </span>
+    <label className="block">
+      <span className="flex items-center justify-between text-sm leading-5">
+        <span>{label}</span>
+        <span className="text-ink-muted">{format(value)}</span>
       </span>
-      <input
-        type="range"
+      <Slider
         min={min}
         max={max}
         step={step}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value))}
         aria-label={label}
-        className="slider-hairline h-0.5 w-full cursor-pointer"
+        aria-valuetext={format(value)}
       />
     </label>
   );
@@ -158,134 +122,20 @@ function ColorField({
   onChange: (v: string) => void;
 }) {
   return (
-    <label className="flex items-center gap-2 rounded-sm border border-rule bg-paper px-3 py-2.5">
+    <label className="flex h-11 cursor-pointer items-center justify-between gap-3 text-sm">
+      {label}
       <input
         type="color"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        aria-label={label}
-        className="h-6 w-6 shrink-0 cursor-pointer rounded-sm border border-rule bg-transparent p-0"
+        className="h-8 w-12 cursor-pointer rounded-full border border-rule bg-transparent p-0 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
       />
-      <span className="min-w-0 flex-1 text-xs font-medium text-ink">
-        {label}
-      </span>
-      <span className="font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
-        {value}
-      </span>
     </label>
   );
 }
 
-function ChannelRow({
-  icon,
-  label,
-  sublabel,
-  volume,
-  volumeMax = 1,
-  hideVolume,
-  onVolume,
-  muted,
-  onMute,
-  soloed,
-  onSolo,
-  shown,
-  onShow,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  sublabel?: string;
-  volume?: number;
-  volumeMax?: number;
-  hideVolume?: boolean;
-  onVolume?: (v: number) => void;
-  muted?: boolean;
-  onMute?: (m: boolean) => void;
-  soloed?: boolean;
-  onSolo?: (s: boolean) => void;
-  shown?: boolean;
-  onShow?: () => void;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5 rounded-sm border border-rule bg-paper px-3 py-2.5">
-      <div className="flex items-center gap-2">
-        {onShow ? (
-          <button
-            type="button"
-            onClick={onShow}
-            aria-label={shown ? `${label} shown in tab` : `Show ${label} in tab`}
-            aria-pressed={shown}
-            className={cn(
-              "shrink-0 transition-colors",
-              shown ? "text-accent" : "text-zinc-500 hover:text-zinc-300",
-            )}
-          >
-            {shown ? (
-              <Eye className="h-4 w-4" />
-            ) : (
-              <EyeOff className="h-4 w-4" />
-            )}
-          </button>
-        ) : (
-          <span className="shrink-0 text-zinc-400">{icon}</span>
-        )}
-
-        <span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-200">
-          {label}
-          {sublabel && (
-            <span className="ml-1 text-[10px] font-normal text-zinc-500">
-              {sublabel}
-            </span>
-          )}
-        </span>
-
-        {onSolo && (
-          <button
-            type="button"
-            onClick={() => onSolo(!soloed)}
-            aria-label={`Solo ${label}`}
-            aria-pressed={soloed}
-            className={cn(
-              "grid h-5 w-5 place-items-center rounded text-[10px] font-bold transition-colors",
-              soloed
-                ? "bg-ink text-paper"
-                : "border border-rule text-ink-muted hover:text-ink",
-            )}
-          >
-            S
-          </button>
-        )}
-
-        {onMute && (
-          <button
-            type="button"
-            onClick={() => onMute(!muted)}
-            aria-label={muted ? `Unmute ${label}` : `Mute ${label}`}
-            aria-pressed={muted}
-            className={cn(
-              "shrink-0 transition-colors",
-              muted ? "text-accent" : "text-ink-muted hover:text-ink",
-            )}
-          >
-            {muted ? (
-              <VolumeX className="h-4 w-4" />
-            ) : (
-              <Volume2 className="h-4 w-4" />
-            )}
-          </button>
-        )}
-      </div>
-
-      {!hideVolume && onVolume && (
-        <VolumeSlider
-          value={volume ?? 0}
-          max={volumeMax}
-          onChange={onVolume}
-          ariaLabel={`${label} volume`}
-        />
-      )}
-    </div>
-  );
-}
+const times = (v: number) => `${v.toFixed(2).replace(/0$/, "")}×`;
+const pixels = (v: number) => `${v} px`;
 
 /**
  * Why the levels might not be doing anything.
@@ -301,65 +151,22 @@ function AudioEngineNote() {
   if (state === "running") return null;
   return (
     <p
-      className="px-1 font-display text-[13px] italic leading-snug text-accent"
+      className="text-[13px] leading-[18px] text-accent"
       role="status"
     >
       {state === "interrupted"
-        ? "Audio was interrupted by the system — press play to start it again."
-        : "Audio hasn't started yet — press play to wake it up."}
+        ? "Audio was interrupted by the system. Press play to start it again."
+        : "Audio hasn't started yet. Press play to wake it up."}
       {!mediaVolumeIsSettable() &&
         " On iOS the recording level runs through it too."}
     </p>
   );
 }
 
-/** A labelled on/off row, styled like the channel strips around it. *//** A labelled on/off row, styled like the channel strips around it. */
-function ToggleRow({
-  icon,
-  label,
-  sublabel,
-  on,
-  onToggle,
-  disabled,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  sublabel?: string;
-  on: boolean;
-  onToggle: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      disabled={disabled}
-      aria-pressed={on}
-      className="flex items-center gap-2 rounded-sm border border-rule bg-paper px-3 py-2.5 text-left disabled:opacity-50"
-    >
-      {icon}
-      <span className="flex-1">
-        <span className="block text-xs font-medium text-zinc-200">{label}</span>
-        {sublabel && (
-          <span className="block text-[10px] text-zinc-500">{sublabel}</span>
-        )}
-      </span>
-      <span
-        className={cn(
-          "text-[10px] font-semibold uppercase",
-          on ? "text-accent" : "text-zinc-500",
-        )}
-      >
-        {on ? "On" : "Off"}
-      </span>
-    </button>
-  );
-}
-
 /**
- * Channel strip for the imported recording + score tracks. A right-hand rail on
- * desktop; on phones it becomes a bottom sheet and doubles as the drawer for
- * the transport controls that don't fit in the bar (speed, notation mode).
+ * Levels, timing and score settings. A panel beside the score on desktop; on
+ * phones a bottom sheet that also holds the transport controls that don't fit
+ * in the bar.
  */
 export function Mixer({
   speedPercent,
@@ -370,6 +177,7 @@ export function Mixer({
   onTabOnlyToggle,
   tabOnlyDisabled,
   scoreAppearance,
+  scoreColors,
   onScoreAppearance,
   onScoreAppearanceReset,
   countIn,
@@ -396,262 +204,235 @@ export function Mixer({
   onShowTrack,
   onClose,
 }: MixerProps) {
+  // A picked colour is saved together with the ones on screen, so the palette
+  // someone adjusted in dark mode stays the palette they were looking at.
+  const setColor = (change: Partial<typeof scoreColors>) =>
+    onScoreAppearance({ ...scoreAppearance, ...scoreColors, ...change });
+
   return (
     <>
-      {/* Tap-outside-to-close, phone only; the desktop rail sits beside the
-          score rather than over it. */}
+      {/* Tap outside to close, phone only; on desktop the panel sits beside
+          the score rather than over it. */}
       <div
-        className="fixed inset-0 z-30 bg-black/50 md:hidden"
+        className="fixed inset-0 z-30 bg-black/35 md:hidden"
         onClick={onClose}
         aria-hidden
       />
-      <aside className="fixed inset-x-0 bottom-0 z-40 flex max-h-[80dvh] flex-col gap-3 rounded-t-sm border-t border-rule bg-paper-raised p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:inset-x-auto md:right-0 md:top-0 md:h-dvh md:max-h-none md:w-72 md:rounded-none md:border-l md:border-t-0 md:pb-3">
-        <div className="flex items-center justify-between">
-          <h2 className="font-mono text-[9.5px] uppercase tracking-label text-ink-muted">
-            Mixer
-          </h2>
+      <aside
+        aria-label="Mixer"
+        className="fixed inset-x-0 bottom-0 z-40 flex max-h-[80dvh] flex-col overflow-y-auto overscroll-contain rounded-t-xl bg-paper-raised px-5 pb-[max(1rem,env(safe-area-inset-bottom))] md:static md:z-auto md:max-h-none md:w-[336px] md:shrink-0 md:rounded-none md:border-l md:border-rule md:bg-paper md:px-6"
+      >
+        <div className="sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between bg-inherit">
+          <h2 className="text-xl font-bold tracking-[-0.02em]">Mixer</h2>
           <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Hide mixer"
+            variant="secondary"
+            size="iconSm"
+            aria-label="Close mixer"
             onClick={onClose}
           >
             <X className="h-4 w-4" />
           </Button>
         </div>
 
-        <div className="flex flex-1 flex-col gap-3 overflow-y-auto">
-          <div className="flex flex-col gap-2">
-            <p className="px-1 font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
-              Playback
-            </p>
-            <div className="flex flex-col gap-1.5 rounded-sm border border-rule bg-paper px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <Gauge className="h-4 w-4 shrink-0 text-zinc-400" />
-                <span className="flex-1 text-xs font-medium text-zinc-200">
-                  Speed
-                </span>
-                <span className="text-xs tabular-nums text-zinc-400">
-                  {speedPercent}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min={SPEED_PERCENT_MIN}
-                max={SPEED_SLIDER_MAX}
-                step={SPEED_PERCENT_STEP}
-                value={speedSliderPercent}
-                disabled={speedDisabled}
-                onChange={(e) => onSpeedPercent(Number(e.target.value))}
-                aria-label="Playback speed"
-                aria-valuetext={`${speedPercent}%`}
-                className="slider-hairline h-0.5 w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+        {(hasBacking || hasSynth) && (
+          <PanelSection title="Levels">
+            {hasBacking && (
+              <LevelControl
+                label="Recording"
+                volume={backing}
+                muted={backingMuted}
+                onVolume={onBacking}
+                onMuteToggle={() => onBackingMute(!backingMuted)}
               />
-            </div>
-            <ToggleRow
-              icon={<Music className="h-4 w-4 shrink-0 text-zinc-400" />}
-              label="Tab only"
-              on={tabOnly}
-              onToggle={onTabOnlyToggle}
-              disabled={tabOnlyDisabled}
-            />
-            <ToggleRow
-              icon={<Timer className="h-4 w-4 shrink-0 text-zinc-400" />}
+            )}
+            {hasSynth && (
+              <LevelControl
+                label={synthTrackName ? `Synth: ${synthTrackName}` : "Synth"}
+                volume={synth}
+                muted={synthMuted}
+                onVolume={onSynth}
+                onMuteToggle={() => onSynthMute(!synthMuted)}
+              />
+            )}
+            <AudioEngineNote />
+          </PanelSection>
+        )}
+
+        <PanelSection title="Playback">
+          <SettingSlider
+            label="Speed"
+            min={SPEED_PERCENT_MIN}
+            max={SPEED_SLIDER_MAX}
+            step={SPEED_PERCENT_STEP}
+            value={speedSliderPercent}
+            format={() => `${speedPercent}%`}
+            onChange={onSpeedPercent}
+            disabled={speedDisabled}
+          />
+          <div>
+            <SwitchRow
               label="Count-in"
-              sublabel="One bar of clicks before playback"
-              on={countIn}
-              onToggle={onCountInToggle}
+              detail="One bar of clicks first"
+              checked={countIn}
+              onChange={onCountInToggle}
               disabled={countInDisabled}
             />
+            <SwitchRow
+              label="Tab only"
+              checked={tabOnly}
+              onChange={onTabOnlyToggle}
+              disabled={tabOnlyDisabled}
+            />
           </div>
+        </PanelSection>
 
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between px-1">
-              <p className="font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
-                Score
-              </p>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Reset score appearance"
-                onClick={onScoreAppearanceReset}
-                className="h-6 w-6"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </Button>
+        {hasBacking && (
+          <PanelSection title="Timing">
+            <AudioOffsetControl
+              offsetMs={offsetMs}
+              onChange={onOffsetChange}
+              onReset={onOffsetReset}
+              onAutoAlign={onAutoAlign}
+              autoAligning={autoAligning}
+            />
+          </PanelSection>
+        )}
+
+        {tracks.length > 0 && (
+          <PanelSection title="Part shown">
+            <div>
+              {tracks.map((track) => {
+                const shown = track.index === shownTrackIndex;
+                return (
+                  <button
+                    key={track.index}
+                    type="button"
+                    aria-pressed={shown}
+                    onClick={() => onShowTrack(track.index)}
+                    className={cn(
+                      "flex min-h-11 w-full items-center justify-between gap-3 rounded-md text-left text-[15px] hover:opacity-70 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-accent",
+                      shown && "font-semibold",
+                    )}
+                  >
+                    <span className="min-w-0 truncate">{track.name}</span>
+                    {shown && (
+                      <Check className="h-[18px] w-[18px] shrink-0 text-accent" />
+                    )}
+                  </button>
+                );
+              })}
             </div>
-            <div className="flex items-center gap-2 rounded-sm border border-rule bg-paper px-3 py-2.5">
-              <Palette className="h-4 w-4 shrink-0 text-ink-muted" />
-              <span className="text-xs font-medium text-ink">Appearance</span>
-            </div>
-            <SettingSlider
-              label="Zoom"
-              min={0.75}
-              max={2}
-              step={0.05}
-              value={scoreAppearance.scale}
-              unit="x"
-              onChange={(scale) =>
-                onScoreAppearance({ ...scoreAppearance, scale })
-              }
-            />
-            <SettingSlider
-              label="Spacing"
-              min={0.35}
-              max={2}
-              step={0.05}
-              value={scoreAppearance.stretch}
-              unit="x"
-              onChange={(stretch) =>
-                onScoreAppearance({ ...scoreAppearance, stretch })
-              }
-            />
-            <div className="flex items-center gap-2 rounded-sm border border-rule bg-paper px-3 py-2.5">
-              <Type className="h-4 w-4 shrink-0 text-ink-muted" />
-              <span className="text-xs font-medium text-ink">
-                Tablature numbers
-              </span>
-            </div>
-            <SettingSlider
-              label="Tab number size"
-              min={10}
-              max={22}
-              step={1}
-              value={scoreAppearance.tabNumberSize}
-              unit="px"
-              onChange={(tabNumberSize) =>
-                onScoreAppearance({ ...scoreAppearance, tabNumberSize })
-              }
-            />
-            <SettingSlider
-              label="Bar number size"
-              min={9}
-              max={18}
-              step={1}
-              value={scoreAppearance.barNumberSize}
-              unit="px"
-              onChange={(barNumberSize) =>
-                onScoreAppearance({ ...scoreAppearance, barNumberSize })
-              }
-            />
-            <label className="flex items-center gap-2 rounded-sm border border-rule bg-paper px-3 py-2.5">
-              <span className="min-w-0 flex-1 text-xs font-medium text-ink">
-                Number font
-              </span>
-              <select
-                value={scoreAppearance.numberFontFamily}
-                onChange={(e) =>
-                  onScoreAppearance({
-                    ...scoreAppearance,
-                    numberFontFamily: e.target.value,
-                  })
+            <p className="text-[13px] leading-[18px] text-ink-muted">
+              The synth plays the part shown.
+            </p>
+          </PanelSection>
+        )}
+
+        <PanelSection
+          title="Score"
+          action={
+            <Button
+              variant="ghost"
+              size="iconSm"
+              aria-label="Reset score appearance"
+              title="Reset score appearance"
+              onClick={onScoreAppearanceReset}
+              className="-my-2 -mr-2 text-ink-muted"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </Button>
+          }
+        >
+          <SettingSlider
+            label="Zoom"
+            min={0.75}
+            max={2}
+            step={0.05}
+            value={scoreAppearance.scale}
+            format={times}
+            onChange={(scale) => onScoreAppearance({ ...scoreAppearance, scale })}
+          />
+          <SettingSlider
+            label="Spacing"
+            min={0.35}
+            max={2}
+            step={0.05}
+            value={scoreAppearance.stretch}
+            format={times}
+            onChange={(stretch) =>
+              onScoreAppearance({ ...scoreAppearance, stretch })
+            }
+          />
+          <details className="group">
+            <summary className="flex h-11 cursor-pointer list-none items-center justify-between rounded-md text-sm focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+              Numbers and colors
+              <ChevronRight className="h-[18px] w-[18px] text-ink-muted transition-transform group-open:rotate-90" />
+            </summary>
+            <div className="flex flex-col gap-2.5 pt-2">
+              <SettingSlider
+                label="Tab numbers"
+                min={10}
+                max={22}
+                step={1}
+                value={scoreAppearance.tabNumberSize}
+                format={pixels}
+                onChange={(tabNumberSize) =>
+                  onScoreAppearance({ ...scoreAppearance, tabNumberSize })
                 }
-                aria-label="Number font"
-                className="h-7 rounded-sm border border-rule bg-paper px-2 text-xs text-ink"
-              >
-                <option value="Arial">Arial</option>
-                <option value="IBM Plex Mono">IBM Plex Mono</option>
-                <option value="Serif">Serif</option>
-                <option value="Georgia">Georgia</option>
-                <option value="Verdana">Verdana</option>
-              </select>
-            </label>
-            <ColorField
-              label="Sheet"
-              value={scoreAppearance.sheetColor}
-              onChange={(sheetColor) =>
-                onScoreAppearance({ ...scoreAppearance, sheetColor })
-              }
-            />
-            <ColorField
-              label="Ink"
-              value={scoreAppearance.inkColor}
-              onChange={(inkColor) =>
-                onScoreAppearance({ ...scoreAppearance, inkColor })
-              }
-            />
-            <ColorField
-              label="Staff lines"
-              value={scoreAppearance.staffLineColor}
-              onChange={(staffLineColor) =>
-                onScoreAppearance({ ...scoreAppearance, staffLineColor })
-              }
-            />
-            <ColorField
-              label="Bar numbers"
-              value={scoreAppearance.barNumberColor}
-              onChange={(barNumberColor) =>
-                onScoreAppearance({ ...scoreAppearance, barNumberColor })
-              }
-            />
-          </div>
-
-          {(hasBacking || hasSynth) && (
-            <div className="flex flex-col gap-2">
-              <p className="px-1 font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
-                Mix
-              </p>
-              {hasBacking && (
-                <ChannelRow
-                  icon={<AudioWaveform className="h-4 w-4" />}
-                  label="Original recording"
-                  sublabel="mp3"
-                  volume={backing}
-                  onVolume={onBacking}
-                  muted={backingMuted}
-                  onMute={onBackingMute}
-                />
-              )}
-              {hasSynth && (
-                <ChannelRow
-                  icon={<Guitar className="h-4 w-4" />}
-                  label={
-                    synthTrackName
-                      ? `Synth · ${synthTrackName}`
-                      : "Synth instrument"
-                  }
-                  sublabel="tab"
-                  volume={synth}
-                  onVolume={onSynth}
-                  muted={synthMuted}
-                  onMute={onSynthMute}
-                />
-              )}
-              <AudioEngineNote />
-              {hasBacking && (
-                <div className="rounded-sm border border-rule bg-paper px-3 py-2.5">
-                  <AudioOffsetControl
-                    offsetMs={offsetMs}
-                    onChange={onOffsetChange}
-                    onReset={onOffsetReset}
-                    onAutoAlign={onAutoAlign}
-                    autoAligning={autoAligning}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="flex flex-col gap-2">
-            <p className="px-1 font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
-              Instruments
-            </p>
-            {tracks.map((t) => (
-              <ChannelRow
-                key={t.index}
-                icon={<Music2 className="h-4 w-4" />}
-                label={t.name}
-                hideVolume
-                shown={t.index === shownTrackIndex}
-                onShow={() => onShowTrack(t.index)}
               />
-            ))}
-            <p className="px-1 font-display text-[13px] italic leading-snug text-ink-muted">
-              The eye picks which part is shown in the tab — and which part the
-              synth plays. Level for it is under <em>Mix</em> above.
-            </p>
-          </div>
-        </div>
+              <SettingSlider
+                label="Bar numbers"
+                min={9}
+                max={18}
+                step={1}
+                value={scoreAppearance.barNumberSize}
+                format={pixels}
+                onChange={(barNumberSize) =>
+                  onScoreAppearance({ ...scoreAppearance, barNumberSize })
+                }
+              />
+              <label className="flex items-center justify-between gap-3 text-sm">
+                Number font
+                <Select
+                  value={scoreAppearance.numberFontFamily}
+                  onChange={(e) =>
+                    onScoreAppearance({
+                      ...scoreAppearance,
+                      numberFontFamily: e.target.value,
+                    })
+                  }
+                >
+                  <option value="Arial">Arial</option>
+                  <option value="Serif">Serif</option>
+                  <option value="Georgia">Georgia</option>
+                  <option value="Verdana">Verdana</option>
+                </Select>
+              </label>
+              <div>
+                <ColorField
+                  label="Sheet"
+                  value={scoreColors.sheetColor}
+                  onChange={(sheetColor) => setColor({ sheetColor })}
+                />
+                <ColorField
+                  label="Notes"
+                  value={scoreColors.inkColor}
+                  onChange={(inkColor) => setColor({ inkColor })}
+                />
+                <ColorField
+                  label="Staff lines"
+                  value={scoreColors.staffLineColor}
+                  onChange={(staffLineColor) => setColor({ staffLineColor })}
+                />
+                <ColorField
+                  label="Bar numbers"
+                  value={scoreColors.barNumberColor}
+                  onChange={(barNumberColor) => setColor({ barNumberColor })}
+                />
+              </div>
+            </div>
+          </details>
+        </PanelSection>
       </aside>
     </>
   );

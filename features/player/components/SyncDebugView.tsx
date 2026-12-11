@@ -64,7 +64,7 @@ function fmt(sec: number): string {
 }
 
 function residualColour(absMs: number): string {
-  if (absMs < 40) return "#16181c";
+  if (absMs < 40) return "#4FB8FF";
   if (absMs < 100) return "#fbbf24";
   return "#f87171";
 }
@@ -540,7 +540,7 @@ export function SyncDebugView({ songId }: { songId: string }) {
       <div>
         <Link
           href={`/player/${songId}`}
-          className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200"
+          className="inline-flex items-center gap-1 text-xs text-ink-muted hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Player
@@ -549,7 +549,7 @@ export function SyncDebugView({ songId }: { songId: string }) {
           <h1 className="text-lg font-semibold">
             Sync{song ? ` · ${song.title}` : ""}
           </h1>
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-ink-muted">
             {method}
             {syncSource === "dtw" && " (DTW)"}
             {syncMap && ` · ${syncMap.points.length} points`}
@@ -563,7 +563,7 @@ export function SyncDebugView({ songId }: { songId: string }) {
                 Math.abs(liveErrorMs) < 40
                   ? "text-accent"
                   : Math.abs(liveErrorMs) < 100
-                    ? "text-amber-400"
+                    ? "text-amber-700 dark:text-amber-400"
                     : "text-accent",
               )}
             >
@@ -573,19 +573,19 @@ export function SyncDebugView({ songId }: { songId: string }) {
           )}
         </div>
         {syncWarning && (
-          <p className="mt-1 text-[11px] text-amber-300">{syncWarning}</p>
+          <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{syncWarning}</p>
         )}
       </div>
 
       {loadError && (
-        <p className="rounded-sm border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+        <p className="rounded-md border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-400">
           {loadError}
         </p>
       )}
 
       {!buffer || !timeline ? (
         !loadError && (
-          <p className="flex items-center gap-2 text-sm text-zinc-400">
+          <p className="flex items-center gap-2 text-sm text-ink-muted">
             <Loader2 className="h-4 w-4 animate-spin" /> Decoding audio &amp;
             reading the score…
           </p>
@@ -593,14 +593,14 @@ export function SyncDebugView({ songId }: { songId: string }) {
       ) : (
         <>
           {/* transport */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-sm border border-rule bg-paper-raised px-4 py-2.5 text-xs text-zinc-400">
-            <Button size="icon" aria-label={playing ? "Pause" : "Play"} onClick={togglePlay}>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-rule bg-paper-raised px-4 py-2.5 text-xs text-ink-muted">
+            <Button size="iconSm" aria-label={playing ? "Pause" : "Play"} onClick={togglePlay}>
               {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             </Button>
-            <Button size="icon" variant="ghost" aria-label="Stop" onClick={stop}>
+            <Button size="iconSm" variant="ghost" aria-label="Stop" onClick={stop}>
               <Square className="h-4 w-4" />
             </Button>
-            <span className="tabular-nums text-zinc-200">
+            <span className="tabular-nums text-ink">
               {fmt(posSec)} / {fmt(buffer.duration)}
             </span>
 
@@ -658,7 +658,7 @@ export function SyncDebugView({ songId }: { songId: string }) {
             </label>
           </div>
 
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-xs text-ink-muted">
             A fret number should sit directly above the attack it plays. Click a
             note to select it, then Shift+click its peak in the waveform to
             anchor. Drag the numbered pins to fine-tune.
@@ -666,7 +666,7 @@ export function SyncDebugView({ songId }: { songId: string }) {
 
           <div
             ref={scrollRef}
-            className="overflow-x-auto rounded-sm border border-rule bg-paper"
+            className="overflow-x-auto rounded-md border border-rule bg-paper"
           >
             <canvas
               ref={canvasRef}
@@ -695,8 +695,8 @@ export function SyncDebugView({ songId }: { songId: string }) {
             onAnchorsChange={() => setSyncVersion((v) => v + 1)}
           />
 
-          <details className="rounded-sm border border-rule bg-paper-raised text-xs text-zinc-400">
-            <summary className="cursor-pointer select-none px-4 py-2.5 text-sm font-medium text-zinc-300">
+          <details className="rounded-md border border-rule bg-paper-raised text-xs text-ink-muted">
+            <summary className="cursor-pointer select-none px-4 py-2.5 text-sm font-medium text-ink-muted">
               Diagnostics
             </summary>
             <div className="flex flex-col gap-4 border-t border-rule p-4">
@@ -721,11 +721,11 @@ export function SyncDebugView({ songId }: { songId: string }) {
                           : num < threshold;
                     return (
                       <div key={key}>
-                        <dt className="text-zinc-500">{label}</dt>
+                        <dt className="text-ink-muted">{label}</dt>
                         <dd
                           className={cn(
                             "tabular-nums",
-                            ok ? "text-accent" : "text-amber-400",
+                            ok ? "text-accent" : "text-amber-700 dark:text-amber-400",
                           )}
                         >
                           {String(val)}
@@ -740,7 +740,7 @@ export function SyncDebugView({ songId }: { songId: string }) {
               <div>
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   onClick={measure}
                   disabled={measuring}
                 >
@@ -783,7 +783,7 @@ export function SyncDebugView({ songId }: { songId: string }) {
 
                   {worst.length > 0 && (
                     <table className="w-full text-left text-xs">
-                      <thead className="text-zinc-500">
+                      <thead className="text-ink-muted">
                         <tr>
                           <th className="py-1 pr-3">Bar</th>
                           <th className="py-1 pr-3">Score t</th>
@@ -792,7 +792,7 @@ export function SyncDebugView({ songId }: { songId: string }) {
                           <th className="py-1 pr-3">Residual</th>
                         </tr>
                       </thead>
-                      <tbody className="tabular-nums text-zinc-300">
+                      <tbody className="tabular-nums text-ink-muted">
                         {worst.map(({ h, m }, i) => (
                           <tr key={i} className="border-t border-rule">
                             <td className="py-1 pr-3">{m.label}</td>
@@ -838,17 +838,17 @@ function Stat({
         className={cn(
           "text-lg font-semibold tabular-nums",
           tone == null
-            ? "text-zinc-100"
+            ? "text-ink"
             : tone < 40
               ? "text-accent"
               : tone < 100
-                ? "text-amber-400"
+                ? "text-amber-700 dark:text-amber-400"
                 : "text-accent",
         )}
       >
         {value}
       </span>
-      <span className="text-[11px] text-zinc-500">{label}</span>
+      <span className="text-xs text-ink-muted">{label}</span>
     </div>
   );
 }
@@ -882,7 +882,7 @@ function ResidualScatter({
       role="img"
       aria-label="Residual vs score time"
     >
-      <line x1={0} y1={H / 2} x2={W} y2={H / 2} stroke="#3f3f46" strokeWidth={1} />
+      <line x1={0} y1={H / 2} x2={W} y2={H / 2} stroke="rgb(var(--track))" strokeWidth={1} />
       {[40, -40].map((v) => (
         <line
           key={v}
@@ -890,7 +890,7 @@ function ResidualScatter({
           y1={y(v)}
           x2={W}
           y2={y(v)}
-          stroke="#27272a"
+          stroke="rgb(var(--rule))"
           strokeDasharray="2 3"
         />
       ))}
@@ -906,10 +906,10 @@ function ResidualScatter({
           />
         );
       })}
-      <text x={2} y={10} fontSize={9} fill="#71717a">
+      <text x={2} y={10} fontSize={9} fill="rgb(var(--ink-muted))">
         +{Math.round(maxAbs)} ms
       </text>
-      <text x={2} y={H - 3} fontSize={9} fill="#71717a">
+      <text x={2} y={H - 3} fontSize={9} fill="rgb(var(--ink-muted))">
         −{Math.round(maxAbs)} ms
       </text>
     </svg>

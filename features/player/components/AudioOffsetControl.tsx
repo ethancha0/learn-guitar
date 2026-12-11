@@ -1,8 +1,7 @@
 "use client";
 
-import { ChevronLeft, ChevronsLeft, ChevronRight, ChevronsRight, Loader2, Wand2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { cn } from "@/lib/cn";
 
 interface AudioOffsetControlProps {
   /** Current alignment offset in ms (positive = delay the recording). */
@@ -13,9 +12,9 @@ interface AudioOffsetControlProps {
   onAutoAlign: () => void;
   autoAligning?: boolean;
   disabled?: boolean;
-  /** Transport-bar variant: tighter, no hint text. */
-  compact?: boolean;
 }
+
+const NUDGES_MS = [-100, -10, 10, 100];
 
 function fmt(ms: number): string {
   const rounded = Math.round(ms);
@@ -29,92 +28,47 @@ export function AudioOffsetControl({
   onAutoAlign,
   autoAligning,
   disabled,
-  compact,
 }: AudioOffsetControlProps) {
-  const nudge = (delta: number) => onChange(offsetMs + delta);
-
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-1.5",
-        compact && "flex-row items-center gap-1",
-      )}
-    >
-      {!compact && (
-        <span className="font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
-          Audio offset
-        </span>
-      )}
-      <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-ink">
+    <div className="flex flex-col gap-2.5">
+      <div className="flex items-center justify-between text-sm leading-5">
+        <span>Recording offset</span>
+        <span className="font-semibold">{fmt(offsetMs)}</span>
+      </div>
+      <div className="grid grid-cols-4 rounded-full bg-fill">
+        {NUDGES_MS.map((ms) => (
+          <Button
+            key={ms}
+            variant="ghost"
+            aria-label={`${Math.abs(ms)} milliseconds ${ms < 0 ? "earlier" : "later"}`}
+            disabled={disabled}
+            onClick={() => onChange(offsetMs + ms)}
+            className="px-0 text-sm hover:bg-track"
+          >
+            {ms < 0 ? `−${-ms}` : `+${ms}`}
+          </Button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
         <Button
-          variant="outline"
-          size="icon"
-          aria-label="Offset −100 ms"
-          disabled={disabled}
-          onClick={() => nudge(-100)}
-        >
-          <ChevronsLeft className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Offset −10 ms"
-          disabled={disabled}
-          onClick={() => nudge(-10)}
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        <span className="min-w-[54px] border-b border-ink pb-0.5 text-center tabular-nums text-ink">
-          {fmt(offsetMs)}
-        </span>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Offset +10 ms"
-          disabled={disabled}
-          onClick={() => nudge(10)}
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Offset +100 ms"
-          disabled={disabled}
-          onClick={() => nudge(100)}
-        >
-          <ChevronsRight className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label="Auto-align recording"
+          variant="secondary"
           disabled={disabled || autoAligning}
           onClick={onAutoAlign}
         >
-          {autoAligning ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Wand2 className="h-3.5 w-3.5" />
-          )}
-          {!compact && <span className="ml-1">Auto</span>}
+          {autoAligning && <Loader2 className="h-4 w-4 animate-spin" />}
+          {autoAligning ? "Aligning" : "Auto-align"}
         </Button>
         <Button
-          variant="outline"
-          size="sm"
-          aria-label="Reset offset"
+          variant="secondary"
           disabled={disabled || offsetMs === 0}
           onClick={onReset}
         >
           Reset
         </Button>
       </div>
-      {!compact && (
-        <p className="font-display text-[13px] italic leading-snug text-ink-muted">
-          Positive delays the recording. Adjust while playing until the strums
-          line up with the cursor.
-        </p>
-      )}
+      <p className="text-[13px] leading-[18px] text-ink-muted">
+        Adjust while playing until the notes line up with the cursor.
+      </p>
     </div>
   );
 }

@@ -1,22 +1,18 @@
 "use client";
 
 import { use, useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { notFound, useSearchParams } from "next/navigation";
 import {
   addImportedSong,
   useSongById,
 } from "@/features/library/data/songStore";
 import { hydrateSupabaseSong } from "@/features/library/data/supabaseSongStore";
-import { ScoreView } from "@/features/player/components/ScoreView";
-import { TransportBar } from "@/features/player/components/TransportBar";
 import {
   AlphaTabPlayer,
   type ScoreMeta,
 } from "@/features/player/components/AlphaTabPlayer";
-import { SongMasthead } from "@/features/player/components/SongMasthead";
-import { FeedbackPanel } from "@/features/player/components/FeedbackPanel";
-import { mockGrade } from "@/features/player/data/mockGrade";
+import { SongBar } from "@/components/layout/SongBar";
+import { Message } from "@/components/ui/Message";
 
 export default function PlayerPage({
   params,
@@ -97,73 +93,61 @@ export default function PlayerPage({
   if (!song) {
     // Account songs are hydrated after mount, so wait before deciding a song
     // truly doesn't exist.
-    if (!hydrated) {
-      return (
-        <div className="flex flex-1 items-center justify-center font-display text-[15px] italic text-ink-muted">
-          Loading song…
-        </div>
-      );
-    }
-    if (checkingAccount || !accountChecked) {
-      return (
-        <div className="flex flex-1 items-center justify-center font-display text-[15px] italic text-ink-muted">
-          Loading account song…
-        </div>
-      );
+    if (!hydrated || checkingAccount || !accountChecked) {
+      return <Message title="Loading song…" />;
     }
     if (accountLoadError) {
-      return <AccountSongError message={accountLoadError} />;
+      return (
+        <Message
+          title="Could not load this song"
+          detail={accountLoadError}
+          backToLibrary
+        />
+      );
     }
     notFound();
   }
 
+  const tempo = song.bpm ? `${song.bpm} bpm` : undefined;
+  const facts = [tempo, scoreMeta.metre, scoreMeta.tuning].filter(
+    (fact): fact is string => Boolean(fact),
+  );
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 md:gap-4">
-      <SongMasthead song={song} meta={scoreMeta} />
+    <div className="flex min-h-0 flex-1 flex-col">
+      <SongBar
+        songId={songId}
+        title={song.title}
+        subtitle={song.artist}
+        mobileSubtitle={
+          [tempo, scoreMeta.tuning].filter(Boolean).join(" · ") || undefined
+        }
+        view="score"
+      />
 
       {song.tabData ? (
         <AlphaTabPlayer
           songId={songId}
           tabData={song.tabData}
           onScoreMeta={handleScoreMeta}
+          facts={facts}
           initialLoopRange={initialLoopRange}
         />
       ) : accountLoadError ? (
-        <AccountSongError message={accountLoadError} />
+        <Message
+          title="Could not load this song"
+          detail={accountLoadError}
+          backToLibrary
+        />
       ) : song.persisted && (checkingAccount || !accountChecked) ? (
-        <div className="flex flex-1 items-center justify-center font-display text-[15px] italic text-ink-muted">
-          Loading account song…
-        </div>
+        <Message title="Loading song…" />
       ) : (
-        <>
-          <ScoreView />
-          <TransportBar durationSec={song.durationSec} />
-        </>
+        <Message
+          title="No tab yet"
+          detail="Import this song again with a Guitar Pro or PowerTab file to play it."
+          backToLibrary
+        />
       )}
-
-      {/* Mock scoring readout — not worth phone screen space yet. */}
-      <div className="hidden md:block">
-        <FeedbackPanel grade={mockGrade} />
-      </div>
-    </div>
-  );
-}
-
-function AccountSongError({ message }: { message: string }) {
-  return (
-    <div className="flex flex-1 items-center justify-center px-4 text-center">
-      <div className="max-w-md rounded-sm border border-accent bg-accent-wash p-5 text-left">
-        <p className="font-mono text-[9.5px] uppercase tracking-label text-accent">
-          Could not load account song
-        </p>
-        <p className="mt-2 font-display text-[15px] italic text-ink">{message}</p>
-        <Link
-          href="/library"
-          className="mt-4 inline-flex border-b border-ink font-mono text-[11px] uppercase tracking-button text-ink"
-        >
-          Back to library
-        </Link>
-      </div>
     </div>
   );
 }
