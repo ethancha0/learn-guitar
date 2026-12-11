@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Music4, Settings } from "lucide-react";
+import { Settings } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
+import { SwitchRow } from "@/components/ui/Switch";
 import {
   Dialog,
   DialogTrigger,
@@ -14,7 +15,7 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/Dialog";
-import { LANE_COLORS } from "../data/laneColors";
+import { LANE_COLORS, oklchColor } from "../data/laneColors";
 import { cn } from "@/lib/cn";
 import {
   keyLabel,
@@ -37,18 +38,13 @@ const HIT_WINDOW_OPTIONS: { value: number; label: string }[] = [
   { value: 0.26, label: "Loose" },
 ];
 
-/**
- * Key mapping + note speed + hit window + fret numbers, in one dialog behind
- * both the Music4 (key mapping) and Settings icon keys on the masthead.
- */
+/** Key map, note speed, timing window and fret numbers. */
 export function PracticeSettingsDialog({
   settings,
   onChange,
-  icon = "settings",
 }: {
   settings: PracticeSettings;
   onChange: (next: PracticeSettings) => void;
-  icon?: "settings" | "keys";
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(settings);
@@ -90,32 +86,35 @@ export function PracticeSettingsDialog({
     >
       <DialogTrigger asChild>
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon"
-          aria-label={icon === "keys" ? "Key mapping" : "Practice settings"}
+          aria-label="Practice settings"
+          title="Practice settings"
         >
-          {icon === "keys" ? (
-            <Music4 className="h-4 w-4" />
-          ) : (
-            <Settings className="h-4 w-4" />
-          )}
+          <Settings className="h-5 w-5" strokeWidth={1.75} />
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-md">
+      {/* Portalled out of the practice surface, so it has to ask for dark. */}
+      <DialogContent className="dark max-w-md text-ink">
         <DialogHeader>
           <DialogTitle>Practice settings</DialogTitle>
-          <DialogDescription>Key map, note speed, timing window.</DialogDescription>
+          <DialogDescription>
+            Click a key, then press the one you want. The second row is optional;
+            Backspace clears it.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
           <div>
-            <p className="mb-2 font-mono text-[9.5px] uppercase tracking-label text-ink-muted">
-              Key map
-            </p>
             <div className="grid grid-cols-4 gap-2">
               {LANE_COLORS.map((lane) => (
-                <div key={lane.lane} className="flex flex-col items-center gap-1">
-                  <span className={`font-mono text-[9.5px] uppercase tracking-label ${lane.text}`}>
+                <div key={lane.lane} className="flex flex-col items-center gap-2">
+                  <span className="flex items-center gap-1.5 text-[13px] text-ink-muted">
+                    <span
+                      aria-hidden
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ background: oklchColor(lane.cssVar) }}
+                    />
                     {lane.name}
                   </span>
                   <KeyBinder
@@ -142,12 +141,9 @@ export function PracticeSettingsDialog({
                 </div>
               ))}
             </div>
-            <p className="mt-2 font-mono text-[10px] text-ink-faint">
-              Click a box, then press a key. Second row is optional; Backspace clears it.
-            </p>
           </div>
 
-          <label className="flex items-center justify-between gap-3 font-mono text-xs text-ink-muted">
+          <label className="flex items-center justify-between gap-3 text-sm">
             Note speed
             <Select
               value={draft.noteSpeedSec}
@@ -161,7 +157,7 @@ export function PracticeSettingsDialog({
             </Select>
           </label>
 
-          <label className="flex items-center justify-between gap-3 font-mono text-xs text-ink-muted">
+          <label className="flex items-center justify-between gap-3 text-sm">
             Timing window
             <Select
               value={draft.hitWindowSec}
@@ -175,20 +171,18 @@ export function PracticeSettingsDialog({
             </Select>
           </label>
 
-          <label className="flex items-center justify-between gap-3 font-mono text-xs text-ink-muted">
-            Fret numbers
-            <input
-              type="checkbox"
-              checked={draft.showFretNumbers}
-              onChange={(e) => setDraft({ ...draft, showFretNumbers: e.target.checked })}
-              className="h-4 w-4 accent-ink"
-            />
-          </label>
+          <SwitchRow
+            label="Fret numbers"
+            checked={draft.showFretNumbers}
+            onChange={() =>
+              setDraft({ ...draft, showFretNumbers: !draft.showFretNumbers })
+            }
+          />
         </div>
 
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="ghost">Cancel</Button>
+            <Button variant="secondary">Cancel</Button>
           </DialogClose>
           <DialogClose asChild>
             <Button
@@ -240,9 +234,9 @@ function KeyBinder({
         if (key) onBind(key);
       }}
       className={cn(
-        "h-9 w-full rounded-sm border bg-paper text-center font-mono text-sm text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-        listening ? "border-accent animate-pulse" : "border-ink",
-        !value && !listening && "border-dashed text-ink-faint",
+        "h-11 w-full rounded-md bg-fill text-center text-[15px] font-semibold focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent",
+        listening && "animate-pulse bg-accent-wash text-accent motion-reduce:animate-none",
+        !value && !listening && "font-normal text-ink-muted",
       )}
     >
       {listening ? "…" : keyLabel(value) || "—"}

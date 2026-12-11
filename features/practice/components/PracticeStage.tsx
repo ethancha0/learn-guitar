@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, ArrowLeft } from "lucide-react";
+import { Activity, SlidersHorizontal, X } from "lucide-react";
 import { Button, engagedKey } from "@/components/ui/Button";
+import { Message } from "@/components/ui/Message";
+import { PanelSection } from "@/components/ui/PanelSection";
+import { SongBar } from "@/components/layout/SongBar";
 import { cn } from "@/lib/cn";
 import type { Song } from "@/features/library/types/song";
 import {
@@ -17,8 +19,7 @@ import {
 } from "@/features/library/data/songStore";
 import { base64ToBytes } from "@/features/library/data/tabFile";
 import { AudioOffsetControl } from "@/features/player/components/AudioOffsetControl";
-import { BackingVolumeControl } from "@/features/player/components/BackingVolumeControl";
-import { SynthVolumeControl } from "@/features/player/components/SynthVolumeControl";
+import { LevelControl } from "@/features/player/components/LevelControl";
 import { SyncDiagnostics } from "@/features/player/components/SyncDiagnostics";
 import { queueAlignment, useAlignmentJob } from "@/features/player/data/alignmentQueue";
 import { getBackingAudio } from "@/features/player/data/audioStore";
@@ -79,8 +80,8 @@ const SYNC_PERSIST_DEBOUNCE_MS = 400;
 const OPEN_STRING_MIDI: readonly [number, number, number, number] = [28, 33, 38, 43];
 
 const SYNC_SOURCE_LABEL: Record<"dtw" | "offset" | "none", string> = {
-  dtw: "DTW aligned",
-  offset: "Linear offset",
+  dtw: "Aligned",
+  offset: "Single offset",
   none: "Not synced",
 };
 
@@ -90,12 +91,6 @@ const JUDGEMENT_LABEL: Record<NoteJudgement, string> = {
   early: "Early",
   late: "Late",
   miss: "Miss",
-};
-
-const DIFFICULTY_LABEL: Record<Song["difficulty"], string> = {
-  beginner: "Beginner",
-  intermediate: "Intermediate",
-  advanced: "Advanced",
 };
 
 export function PracticeStage({
@@ -108,6 +103,7 @@ export function PracticeStage({
   tabData: string;
 }) {
   const router = useRouter();
+  const [levelsOpen, setLevelsOpen] = useState(false);
 
   // --- chart -----------------------------------------------------------------
   const [chart, setChart] = useState<PracticeChart | null>(null);
@@ -782,6 +778,12 @@ export function PracticeStage({
   const hasFocusRef = useRef(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
+  // The lane keys only work while the highway has focus, so a run started from
+  // the transport has to hand it over.
+  useEffect(() => {
+    if (phase === "running") containerRef.current?.focus();
+  }, [phase]);
+
   useEffect(() => {
     function isEditable(target: EventTarget | null): boolean {
       return (
@@ -906,7 +908,10 @@ export function PracticeStage({
           bestStart = start;
         }
       }
-      weakBarRange = { start: bestStart + 1, end: bestStart + windowSize };
+      // A clean run has nothing to recommend.
+      if (bestAvg < 100) {
+        weakBarRange = { start: bestStart + 1, end: bestStart + windowSize };
+      }
     }
 
     let weakestString: { name: string; accuracy: number } | null = null;
@@ -937,7 +942,9 @@ export function PracticeStage({
       barsFailed,
       judgeCounts,
       weakestString,
-      perBarAccuracy,
+      perBarAccuracy: perBarAccuracy.map((pct, i) =>
+        barJudged[i] > 0 ? pct : null,
+      ),
       weakBarRange,
     };
   }, [
@@ -976,91 +983,103 @@ export function PracticeStage({
     return bar;
   }, [chart, t]);
 
+  const finished = phase === "completed" || phase === "failed";
+  const playable = chart && canPlay;
+
   return (
-    <div className="dark flex min-h-0 flex-1 flex-col gap-[18px] bg-paper p-[22px] text-ink">
-      {phase === "completed" || phase === "failed" ? (
-        runSummaryData && (
-          <RunSummary
-            data={runSummaryData}
-            onBackToLibrary={() => router.push("/library")}
-            onLoopBars={
-              runSummaryData.weakBarRange
-                ? () =>
-                    router.push(
-                      `/player/${songId}?loopStart=${runSummaryData.weakBarRange!.start}&loopEnd=${runSummaryData.weakBarRange!.end}`,
-                    )
-                : null
-            }
-            onRunAgain={beginRun}
+    <div className="dark flex min-h-0 flex-1 flex-col bg-ground text-ink">
+      <SongBar
+        songId={songId}
+        title={song.title}
+        subtitle={song.artist}
+        view="practice"
+        actions={
+          !finished && (
+            <>
+              {hasBacking && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Levels and timing"
+                  title="Levels and timing"
+                  aria-expanded={levelsOpen}
+                  className={cn(levelsOpen && "bg-fill")}
+                  onClick={() => setLevelsOpen((o) => !o)}
+                >
+                  <SlidersHorizontal className="h-5 w-5" strokeWidth={1.75} />
+                </Button>
+              )}
+              <PracticeSettingsDialog settings={settings} onChange={updateSettings} />
+              {diagEnabled && hasBacking && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={dtwRunning ? "Aligning… (sync diagnostics)" : "Sync diagnostics"}
+                  title="Sync diagnostics"
+                  aria-pressed={diagOpen}
+                  className={cn((diagOpen || dtwRunning) && engagedKey)}
+                  onClick={() => setDiagOpen((o) => !o)}
+                >
+                  <Activity
+                    className={cn("h-5 w-5", dtwRunning && "animate-pulse")}
+                    strokeWidth={1.75}
+                  />
+                </Button>
+              )}
+            </>
+          )
+        }
+      />
+
+      {finished ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {runSummaryData && (
+            <RunSummary
+              data={runSummaryData}
+              onLoopBars={
+                runSummaryData.weakBarRange
+                  ? () =>
+                      router.push(
+                        `/player/${songId}?loopStart=${runSummaryData.weakBarRange!.start}&loopEnd=${runSummaryData.weakBarRange!.end}`,
+                      )
+                  : null
+              }
+              onRunAgain={beginRun}
+            />
+          )}
+        </div>
+      ) : !playable ? (
+        chartError ? (
+          <Message title="Could not build the chart" detail={chartError} backToLibrary />
+        ) : !hasBacking && chart ? (
+          <Message
+            title="No recording yet"
+            detail="Rhythm practice needs an imported recording for this song."
+            backToLibrary
           />
+        ) : chart && waitingForAlignment ? (
+          <Message
+            title="Getting this song ready"
+            detail="Matching the tab to the recording. This can take a few minutes."
+          />
+        ) : (
+          <Message title="Building the chart…" />
         )
       ) : (
-        <>
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-rule-strong pb-3">
-            <div className="min-w-0">
-              <Link
-                href="/library"
-                className="inline-flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.2em] text-ink-faint transition-colors hover:text-ink"
-              >
-                <ArrowLeft className="h-3 w-3" />
-                Library
-              </Link>
-              <div className="mt-1.5 flex flex-wrap items-baseline gap-2.5">
-                <h1 className="truncate font-display text-[32px] font-bold leading-none tracking-[-0.025em] text-ink">
-                  {song.title}
-                </h1>
-                <span className="inline-flex h-5 items-center rounded-sm border border-accent px-2 font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-accent">
-                  {DIFFICULTY_LABEL[song.difficulty]}
-                </span>
-              </div>
-              <p className="mt-1 truncate font-display text-[15px] italic text-ink-muted">
-                {song.artist} · Bass, standard tuning
-              </p>
-            </div>
-            <div className="flex items-center gap-[22px]">
-              <MetaPair label="Tempo" value={chart ? String(chart.bpm) : undefined} />
-              <MetaPair label="Metre" value={chart?.metre} />
-              <MetaPair label="Notes" value={chart ? String(chart.notes.length) : undefined} />
-              <div className="flex gap-2">
-                <PracticeSettingsDialog settings={settings} onChange={updateSettings} icon="keys" />
-                <PracticeSettingsDialog settings={settings} onChange={updateSettings} icon="settings" />
-                {diagEnabled && hasBacking && (
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    aria-label={dtwRunning ? "Aligning… (sync diagnostics)" : "Sync diagnostics"}
-                    title="Sync diagnostics (DTW map, offset, drift)"
-                    aria-pressed={diagOpen}
-                    className={cn((diagOpen || dtwRunning) && engagedKey)}
-                    onClick={() => setDiagOpen((o) => !o)}
-                  >
-                    <Activity className={cn("h-4 w-4", dtwRunning && "animate-pulse")} />
-                  </Button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {!chart || !canPlay ? (
-            <div className="flex flex-1 items-center justify-center px-4 text-center font-display text-[15px] italic text-ink-muted">
-              {chartError ??
-                (!hasBacking && chart
-                  ? "Rhythm practice needs an imported recording for this song."
-                  : chart && waitingForAlignment
-                    ? "Preparing synced playback — aligning the tab to the recording…"
-                    : "Building the chart from the score…")}
-            </div>
-          ) : (
-            <>
-              <div className="relative mx-auto flex w-full max-w-[1240px] flex-col gap-[18px]">
-                <PracticeHud
-                  score={score}
-                  combo={combo}
-                  accuracy={accuracy}
-                  condition={condition}
-                  bar={currentBar}
-                  totalBars={chart.bars}
-                />
+        <div className="flex min-h-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col justify-between gap-4 overflow-y-auto px-6 pb-6 pt-5">
+            <div className="relative flex flex-col gap-3">
+              <PracticeHud
+                score={score}
+                combo={combo}
+                accuracy={accuracy}
+                condition={condition}
+                bar={currentBar}
+                totalBars={chart.bars}
+              />
+              {/* Capped by height as well as width so the keys and transport
+                  stay on screen: 340px is everything else in this column. */}
+              <div className="mx-auto flex w-full max-w-[min(1140px,max(480px,calc((100dvh-340px)*1240/520)))] flex-col gap-1">
                 <NoteHighway
                   notes={notes}
                   t={t}
@@ -1082,79 +1101,86 @@ export function PracticeStage({
                   }}
                 />
                 <KeyRow keys={settings.keys} altKeys={settings.altKeys} pressed={pressed} />
-                <JudgementFlashOverlay flash={flash} t={t} />
               </div>
-              <PracticeTransport
-                playing={phase === "running"}
-                positionSec={t}
-                durationSec={chart.durationSec}
-                speed={speed}
-                onTogglePlay={handlePrimaryAction}
-                onRestart={handleRestart}
-                onSpeedChange={handleSpeedChange}
-              />
-              {hasBacking && (
-                <div className="flex flex-wrap items-center gap-2 border border-rule-strong bg-paper-raised px-4 py-2.5">
-                  <span className="font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
-                    Rec
-                  </span>
-                  <BackingVolumeControl
-                    volume={backingVol}
-                    muted={backingMuted}
-                    onVolume={setBackingVol}
-                    onMuteToggle={() => setBackingMuted((m) => !m)}
-                    disabled={!syncSettingsLoaded}
-                  />
-                  <span className="ml-1.5 font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
-                    You
-                  </span>
-                  <SynthVolumeControl
-                    volume={strikeVol}
-                    muted={strikeMuted}
-                    onVolume={setStrikeVol}
-                    onMuteToggle={() => setStrikeMuted((m) => !m)}
-                    trackName="your strikes"
-                    disabled={!syncSettingsLoaded}
-                  />
-                  <span className="ml-1.5 font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
-                    Tab
-                  </span>
-                  <SynthVolumeControl
-                    volume={synthVol}
-                    muted={synthMuted}
-                    onVolume={setSynthVol}
-                    onMuteToggle={() => setSynthMuted((m) => !m)}
-                    trackName="tab, played perfectly"
-                    disabled={!syncSettingsLoaded}
-                  />
-                  <span aria-hidden className="mx-1 h-5 w-px bg-dot" />
-                  <span className="font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
-                    Sync
-                  </span>
-                  <span className="font-mono text-xs text-ink-muted">
-                    {SYNC_SOURCE_LABEL[syncSource]}
-                  </span>
-                  <span aria-hidden className="mx-1 h-5 w-px bg-dot" />
-                  <span className="font-mono text-[9.5px] uppercase tracking-label text-ink-faint">
-                    Offset
-                  </span>
-                  <AudioOffsetControl
-                    compact
-                    offsetMs={offsetMs}
-                    onChange={handleOffsetChange}
-                    onReset={handleOffsetReset}
-                    onAutoAlign={handleAutoAlign}
-                    autoAligning={autoAligning}
-                    disabled={!syncSettingsLoaded}
-                  />
-                  {syncMessage && (
-                    <span className="font-mono text-[10px] text-accent">{syncMessage}</span>
-                  )}
+              <JudgementFlashOverlay flash={flash} t={t} />
+            </div>
+            <PracticeTransport
+              playing={phase === "running"}
+              positionSec={t}
+              durationSec={chart.durationSec}
+              speed={speed}
+              onTogglePlay={handlePrimaryAction}
+              onRestart={handleRestart}
+              onSpeedChange={handleSpeedChange}
+            />
+          </div>
+
+          {levelsOpen && hasBacking && (
+            <aside
+              aria-label="Levels and timing"
+              className="fixed inset-x-0 bottom-0 z-40 max-h-[80dvh] overflow-y-auto rounded-t-xl bg-paper-raised px-5 pb-6 md:static md:max-h-none md:w-[336px] md:shrink-0 md:rounded-none md:border-l md:border-rule md:bg-ground md:px-6"
+            >
+              <div className="sticky top-0 z-10 flex h-16 items-center justify-between bg-inherit">
+                <h2 className="text-xl font-bold tracking-[-0.02em]">
+                  Levels and timing
+                </h2>
+                <Button
+                  variant="secondary"
+                  size="iconSm"
+                  aria-label="Close levels and timing"
+                  onClick={() => setLevelsOpen(false)}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              <PanelSection title="Levels">
+                <LevelControl
+                  label="Recording"
+                  volume={backingVol}
+                  muted={backingMuted}
+                  onVolume={setBackingVol}
+                  onMuteToggle={() => setBackingMuted((m) => !m)}
+                  disabled={!syncSettingsLoaded}
+                />
+                <LevelControl
+                  label="Your notes"
+                  volume={strikeVol}
+                  muted={strikeMuted}
+                  onVolume={setStrikeVol}
+                  onMuteToggle={() => setStrikeMuted((m) => !m)}
+                  disabled={!syncSettingsLoaded}
+                />
+                <LevelControl
+                  label="Tab, played perfectly"
+                  volume={synthVol}
+                  muted={synthMuted}
+                  onVolume={setSynthVol}
+                  onMuteToggle={() => setSynthMuted((m) => !m)}
+                  disabled={!syncSettingsLoaded}
+                />
+              </PanelSection>
+              <PanelSection title="Timing">
+                <div className="flex justify-between gap-3 text-sm leading-5">
+                  <span>Sync</span>
+                  <span className="text-ink-muted">{SYNC_SOURCE_LABEL[syncSource]}</span>
                 </div>
-              )}
-            </>
+                <AudioOffsetControl
+                  offsetMs={offsetMs}
+                  onChange={handleOffsetChange}
+                  onReset={handleOffsetReset}
+                  onAutoAlign={handleAutoAlign}
+                  autoAligning={autoAligning}
+                  disabled={!syncSettingsLoaded}
+                />
+                {syncMessage && (
+                  <p role="status" className="text-[13px] leading-[18px] text-accent">
+                    {syncMessage}
+                  </p>
+                )}
+              </PanelSection>
+            </aside>
           )}
-        </>
+        </div>
       )}
       {diagEnabled && diagOpen && (
         <SyncDiagnostics
@@ -1181,17 +1207,6 @@ export function PracticeStage({
       )}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       <audio ref={audioRef} preload="auto" className="hidden" />
-    </div>
-  );
-}
-
-function MetaPair({ label, value }: { label: string; value?: string }) {
-  return (
-    <div className="hidden flex-col gap-[3px] md:flex">
-      <dt className="font-mono text-[9.5px] uppercase tracking-label text-ink-faint">{label}</dt>
-      <dd className={value ? "font-mono text-[15px] text-ink" : "font-mono text-[15px] text-ink-ghost"}>
-        {value ?? "—"}
-      </dd>
     </div>
   );
 }

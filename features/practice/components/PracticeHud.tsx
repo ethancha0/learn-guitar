@@ -1,9 +1,6 @@
 import { cn } from "@/lib/cn";
 
-/**
- * The HUD strip above the highway: Score / Combo / Accuracy / Condition /
- * Bar, in the same bordered-strip vocabulary as `FeedbackPanel`.
- */
+/** The readouts above the highway. Combo is the one to glance at mid-run. */
 export function PracticeHud({
   score,
   combo,
@@ -20,79 +17,64 @@ export function PracticeHud({
   totalBars: number;
 }) {
   return (
-    <div className="flex items-stretch border border-rule bg-paper-raised">
-      <HudCell label="Score" minWidthPx={190}>
-        <span className="tabular-nums">{Math.round(score).toLocaleString()}</span>
-      </HudCell>
-      <HudCell label="Combo" minWidthPx={150}>
-        <span className="text-accent">{combo}</span>
-        <span className="text-[19px] text-ink-ghost">×</span>
-      </HudCell>
-      <HudCell label="Accuracy" minWidthPx={150}>
-        {Math.round(accuracy)}
-        <span className="text-[19px] text-ink-ghost">%</span>
-      </HudCell>
-
-      <div className="flex flex-1 flex-col justify-center gap-1.5 border-r border-rule px-5 py-3">
-        <div className="flex items-baseline justify-between">
-          <span className="font-mono text-[9.5px] uppercase tracking-label text-ink-muted">
-            Condition
-          </span>
-          <span className="font-display text-[15px] text-ink">
-            {Math.round(condition)}
-          </span>
-        </div>
-        <div className="h-1 bg-track">
-          <div
-            className={cn(
-              "h-full",
-              condition <= 40 ? "bg-accent" : "bg-ink",
-            )}
-            style={{ width: `${condition}%`, transition: "width 120ms linear" }}
-          />
-        </div>
-        <div className="flex justify-between font-mono text-[9.5px] tracking-button text-ink-muted">
-          <span>Miss · −7</span>
-          <span>Hit · +2</span>
-        </div>
+    <div className="mx-auto grid w-full max-w-[1040px] grid-cols-3 items-center gap-4 sm:grid-cols-5 sm:gap-8">
+      <Readout label="Accuracy">{Math.round(accuracy)}%</Readout>
+      <Readout label="Score" className="hidden sm:block">
+        {Math.round(score).toLocaleString()}
+      </Readout>
+      <div className="text-center">
+        <p className="text-[60px] font-bold leading-[60px] tracking-[-0.04em] text-accent">
+          {combo}
+        </p>
+        <p className="text-[13px] leading-[18px] text-ink-muted">Combo</p>
       </div>
-
-      <HudCell label="Bar" minWidthPx={170} align="right" last>
+      <Readout label="Bar" className="text-right">
         {bar}
-        <span className="text-ink-ghost">/{totalBars}</span>
-      </HudCell>
+        <span className="font-normal text-ink-muted"> / {totalBars}</span>
+      </Readout>
+      <div className="hidden text-right sm:block">
+        <div className="flex h-[34px] items-center">
+          <div
+            role="meter"
+            aria-label="Condition"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(condition)}
+            title="A miss costs 7, a hit earns 2"
+            className="h-1.5 w-full overflow-hidden rounded-full bg-track"
+          >
+            <div
+              className={cn(
+                "h-full rounded-full",
+                condition <= 40 ? "bg-accent" : "bg-ink",
+              )}
+              style={{ width: `${condition}%`, transition: "width 120ms linear" }}
+            />
+          </div>
+        </div>
+        <p className="mt-0.5 text-[13px] leading-[18px] text-ink-muted">
+          Condition
+        </p>
+      </div>
     </div>
   );
 }
 
-function HudCell({
+function Readout({
   label,
-  minWidthPx,
-  align = "left",
-  last,
+  className,
   children,
 }: {
   label: string;
-  minWidthPx: number;
-  align?: "left" | "right";
-  last?: boolean;
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-1.5 px-5 py-3",
-        !last && "border-r border-rule",
-        align === "right" && "items-end text-right",
-      )}
-      style={{ minWidth: minWidthPx }}
-    >
-      <span className="font-display text-[32px] font-bold leading-none text-ink">
+    <div className={className}>
+      <p className="text-[28px] font-semibold leading-[34px] tracking-[-0.025em]">
         {children}
-      </span>
-      <span className="font-mono text-[9.5px] uppercase tracking-label text-ink-muted">
-        {label}
-      </span>
+      </p>
+      <p className="mt-0.5 text-[13px] leading-[18px] text-ink-muted">{label}</p>
     </div>
   );
 }
