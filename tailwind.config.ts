@@ -43,6 +43,12 @@ const config: Config = {
         },
         /** A switch that is on. */
         on: themed("on"),
+        /** Play-along verdicts: on time, early/late, wrong. */
+        mark: {
+          mint: themed("mark-mint"),
+          yellow: themed("mark-yellow"),
+          pink: themed("mark-pink"),
+        },
         /** Rhythm-mode highway: one hue per bass string, E to G. */
         string: {
           e: "oklch(var(--string-e) / <alpha-value>)",

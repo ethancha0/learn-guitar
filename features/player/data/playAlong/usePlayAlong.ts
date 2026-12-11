@@ -1,0 +1,635 @@
+"use client";
+
+/**
+ * Wires a live bass input to the score player: builds the scored notes from the
+ * visible track, stamps each pluck on the recording's clock, judges it, and
+ * hands the player marks, live numbers and "stopped early" decisions.
+ *
+ * The player passes in what it already owns (the backing `<audio>`, the sync
+ * map, speed, loop state) and a few verbs (pause, seek, loop, speed); this hook
+ * never reaches into alphaTab itself.
+ */
+
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import { base64ToBytes } from "@/features/library/data/tabFile";
+import { pickBassTrackIndex } from "@/features/practice/data/buildChart";
+import { AudioClock } from "@/features/player/data/audioClock";
+import { getAudioContext } from "@/features/player/data/audioEngine";
+import type { SyncMap } from "@/features/player/data/syncMap";
+import { extractTrackTab } from "@/features/player/data/trackSynth";
+import {
+  BassInput,
+  describeInputError,
+  InputError,
+  listInputDevices,
+  type InputDevice,
+} from "./bassInput";
+import { midiToFreq, type PitchReading, type PluckEvent } from "./pluckDetector";
+import {
+  noteKey,
+  PlayAlongSession,
+  type NoteResult,
+  type ScoreNote,
+  type Summary,
+} from "./playAlongSession";
+import {
+  DEFAULT_PLAY_ALONG_SETTINGS,
+  loadPlayAlongSettings,
+  sanitizePlayAlongSettings,
+  savePlayAlongSettings,
+  type PlayAlongSettings,
+} from "./playAlongSettings";
+import {
+  diagnoseStop,
+  fasterSpeed,
+  isCleanPass,
+  slowerSpeed,
+  STOP_LIMITS,
+  StabilityMonitor,
+  verdictWeight,
+  type StopCause,
+} from "./stability";
+
+export type InputStatus = "off" | "starting" | "live" | "error";
+
+/** What the stop sheet needs to say and offer. */
+export interface StopInfo {
+  cause: StopCause;
+  /** Slow notes' typical offset for the "lag" cause, ms. */
+  medianOffsetMs: number | null;
+  offCount: number;
+  ofCount: number;
+  /** Bar where the recent trouble started. */
+  fromBar: number | null;
+  /** Consecutive stops, this one included. */
+  stops: number;
+  /** After three, suggest a break. */
+  rest: boolean;
+  slowerPercent: number;
+  weakRange: { from: number; to: number } | null;
+}
+
+export interface LastResult {
+  verdict: NoteResult["verdict"];
+  offsetMs: number | null;
+  playedMidi: number | null;
+  wantedMidi: number;
+}
+
+export interface PassNote {
+  accuracy: number;
+  judged: number;
+  /** Speed we raised to after a clean pass, percent. */
+  rampedTo: number | null;
+}
+
+interface Args {
+  enabled: boolean;
+  /** Build the notes before turning on, e.g. while the setup dialog is open. */
+  prepare?: boolean;
+  tabData: string;
+  selectedTrack: number;
+  syncMap: SyncMap | null;
+  audioRef: RefObject<HTMLAudioElement | null>;
+  hasBacking: boolean;
+  /** Playback speed as a multiplier (1 = 100%). */
+  speed: number;
+  looping: boolean;
+  pausePlayback: () => void;
+  resumePlayback: () => void;
+  setSpeedPercent: (percent: number) => void;
+  seekToBar: (bar: number) => void;
+  loopBars: (from: number, to: number) => void;
+  showTrack: (index: number) => void;
+}
+
+interface ScoredNote extends ScoreNote {
+  key: string;
+}
+
+const MIN_FREQ_FLOOR = 24;
+
+export function usePlayAlong(a: Args) {
+  const [settings, setSettings] = useState<PlayAlongSettings>(DEFAULT_PLAY_ALONG_SETTINGS);
+  useEffect(() => setSettings(loadPlayAlongSettings()), []);
+
+  const [input] = useState(() => new BassInput());
+  const [inputStatus, setInputStatus] = useState<InputStatus>("off");
+  const [inputError, setInputError] = useState<InputError | null>(null);
+  const [devices, setDevices] = useState<InputDevice[]>([]);
+
+  const [notes, setNotes] = useState<ScoredNote[]>([]);
+  const [bassTrack, setBassTrack] = useState<number | null>(null);
+  const [marks, setMarks] = useState<ReadonlyMap<string, NoteResult>>(new Map());
+  const [lastResult, setLastResult] = useState<LastResult | null>(null);
+  const [stats, setStats] = useState({ streak: 0, accuracy: 0, judged: 0, steady: 1 });
+  const [stop, setStop] = useState<StopInfo | null>(null);
+  const [endSummary, setEndSummary] = useState<Summary | null>(null);
+  const [passNote, setPassNote] = useState<PassNote | null>(null);
+
+  // Everything the audio callbacks read lives in refs so they never go stale.
+  const args = useRef(a);
+  args.current = a;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const sessionRef = useRef<PlayAlongSession | null>(null);
+  const monitorRef = useRef(new StabilityMonitor(settings.stopMode));
+  const keyById = useRef(new Map<number, string>());
+  const noteById = useRef(new Map<number, ScoredNote>());
+  const stopsRef = useRef(0);
+  const sinceStopRef = useRef(0);
+  const tripLockRef = useRef(false);
+  const pendingStopRef = useRef<StopInfo | null>(null);
+  const targetPercentRef = useRef(Math.round(a.speed * 100));
+  const selfSpeedRef = useRef<number | null>(null);
+  const pluckTimesRef = useRef<number[]>([]);
+  const dirtyRef = useRef(false);
+  const flushRafRef = useRef(0);
+
+  // --- settings ------------------------------------------------------------
+
+  const updateSettings = useCallback((patch: Partial<PlayAlongSettings>) => {
+    setSettings((prev) => {
+      const next = sanitizePlayAlongSettings({ ...prev, ...patch });
+      savePlayAlongSettings(next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    monitorRef.current.setMode(settings.stopMode);
+  }, [settings.stopMode]);
+
+  // --- input ---------------------------------------------------------------
+
+  const minFreq = (() => {
+    if (!notes.length) return 30;
+    const low = Math.min(...notes.map((n) => n.midi));
+    return Math.max(MIN_FREQ_FLOOR, midiToFreq(low) * 0.85);
+  })();
+  const minFreqRef = useRef(minFreq);
+  minFreqRef.current = minFreq;
+
+  const openInput = useCallback(
+    async (override?: Partial<Pick<PlayAlongSettings, "deviceId" | "channel">>) => {
+      const s = { ...settingsRef.current, ...override };
+      setInputStatus("starting");
+      try {
+        await input.start({
+          deviceId: s.deviceId,
+          channel: s.channel,
+          minFreq: minFreqRef.current,
+        });
+        setInputError(null);
+        setInputStatus("live");
+      } catch (err) {
+        setInputError(describeInputError(err));
+        setInputStatus("error");
+      }
+      // Names only appear once permission has been given.
+      try {
+        setDevices(await listInputDevices());
+      } catch {
+        setDevices([]);
+      }
+    },
+    [input],
+  );
+
+  const closeInput = useCallback(async () => {
+    await input.stop();
+    setInputStatus("off");
+  }, [input]);
+
+  const selectDevice = useCallback(
+    async (deviceId: string) => {
+      updateSettings({ deviceId });
+      await openInput({ deviceId });
+    },
+    [openInput, updateSettings],
+  );
+
+  const selectChannel = useCallback(
+    (channel: PlayAlongSettings["channel"]) => {
+      updateSettings({ channel });
+      input.setChannel(channel);
+    },
+    [input, updateSettings],
+  );
+
+  useEffect(
+    () =>
+      input.onEnded(() => {
+        setInputError(new InputError("no-device", "The input was unplugged."));
+        setInputStatus("error");
+      }),
+    [input],
+  );
+  useEffect(() => () => void input.stop(), [input]);
+
+  const deviceKey = () => input.deviceId || settingsRef.current.deviceId || "default";
+  /** Round-trip delay to subtract from every pluck, seconds. */
+  const latencySec = () => {
+    const saved = settingsRef.current.latencyMs[deviceKey()];
+    return saved !== undefined ? saved / 1000 : input.estimatedLatencySec;
+  };
+
+  // --- notes ---------------------------------------------------------------
+
+  useEffect(() => {
+    if (!(a.enabled || a.prepare) || !a.syncMap || !a.hasBacking) return;
+    let cancelled = false;
+    const map = a.syncMap;
+    const bytes = base64ToBytes(a.tabData);
+    extractTrackTab(bytes, a.selectedTrack)
+      .then((tab) => {
+        if (cancelled) return;
+        const out: ScoredNote[] = [];
+        tab.notes.forEach((n, id) => {
+          if (!n.pos) return;
+          out.push({
+            id,
+            scoreTime: n.scoreTime,
+            audioTime: map.scoreTimeToAudioTime(n.scoreTime),
+            midi: n.midi,
+            bar: n.pos.bar + 1,
+            key: noteKey(n.pos.bar, n.pos.voice, n.pos.beat, n.string ?? 0),
+          });
+        });
+        setNotes(out);
+      })
+      .catch((err) => {
+        console.error("[playAlong] could not read the track", err);
+        if (!cancelled) setNotes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [a.enabled, a.prepare, a.syncMap, a.hasBacking, a.tabData, a.selectedTrack]);
+
+  // Is the visible track the bass? Offer the right one if not.
+  useEffect(() => {
+    if (!(a.enabled || a.prepare)) return;
+    let cancelled = false;
+    pickBassTrackIndex(base64ToBytes(a.tabData))
+      .then((i) => !cancelled && setBassTrack(i))
+      .catch(() => !cancelled && setBassTrack(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [a.enabled, a.prepare, a.tabData]);
+
+  // --- marks ---------------------------------------------------------------
+
+  const flush = useCallback(() => {
+    dirtyRef.current = false;
+    flushRafRef.current = 0;
+    const session = sessionRef.current;
+    if (!session) return;
+    const next = new Map<string, NoteResult>();
+    for (const r of session.allResults()) {
+      const key = keyById.current.get(r.id);
+      if (key) next.set(key, r);
+    }
+    setMarks(next);
+    const sum = session.summary();
+    const st = monitorRef.current.state();
+    setStats({
+      streak: sum.currentStreak,
+      accuracy: sum.accuracy,
+      judged: sum.judged,
+      steady: st.steady,
+    });
+  }, []);
+
+  const scheduleFlush = useCallback(() => {
+    dirtyRef.current = true;
+    if (!flushRafRef.current) flushRafRef.current = requestAnimationFrame(flush);
+  }, [flush]);
+
+  // --- session -------------------------------------------------------------
+
+  useEffect(() => {
+    keyById.current = new Map(notes.map((n) => [n.id, n.key]));
+    noteById.current = new Map(notes.map((n) => [n.id, n]));
+    sessionRef.current = notes.length ? new PlayAlongSession(notes) : null;
+    monitorRef.current.reset();
+    setMarks(new Map());
+    setLastResult(null);
+    setStats({ streak: 0, accuracy: 0, judged: 0, steady: 1 });
+  }, [notes]);
+
+  const buildStop = useCallback((): StopInfo => {
+    const s = settingsRef.current;
+    const monitor = monitorRef.current;
+    const recent = monitor.notes();
+    const heard = pluckTimesRef.current.some((t) => performance.now() - t < 10000);
+    const diag = diagnoseStop(recent, heard);
+    stopsRef.current += 1;
+    const off = recent.filter((n) => verdictWeight(n.verdict) > 0);
+    // Where it started: the bar of the earliest slipping note in the window.
+    const session = sessionRef.current;
+    let fromBar: number | null = null;
+    if (session) {
+      const bars = session
+        .allResults()
+        .filter((r) => r.final && verdictWeight(r.verdict) > 0)
+        .map((r) => noteById.current.get(r.id)?.bar)
+        .filter((b): b is number => b !== undefined);
+      if (bars.length) fromBar = Math.min(...bars.slice(-Math.max(1, off.length)));
+    }
+    return {
+      cause: diag.cause,
+      medianOffsetMs: diag.medianOffsetMs,
+      offCount: off.length,
+      ofCount: recent.length,
+      fromBar,
+      stops: stopsRef.current,
+      rest: stopsRef.current >= 3,
+      slowerPercent: slowerSpeed(Math.round(args.current.speed * 100)),
+      weakRange: session?.summary().weakRange ?? null,
+    };
+  }, []);
+
+  const showStop = useCallback(
+    (info: StopInfo) => {
+      args.current.pausePlayback();
+      setStop(info);
+    },
+    [],
+  );
+
+  /** Fold newly settled results into the stability monitor. */
+  const applyChanges = useCallback(
+    (changed: NoteResult[]) => {
+      if (!changed.length) return;
+      const monitor = monitorRef.current;
+      let tripped = false;
+      for (const r of changed) {
+        setLastResult({
+          verdict: r.verdict,
+          offsetMs: r.offsetMs,
+          playedMidi: r.playedMidi,
+          wantedMidi: noteById.current.get(r.id)?.midi ?? 0,
+        });
+        if (!r.final) continue;
+        const st = monitor.push({ verdict: r.verdict, offsetMs: r.offsetMs });
+        sinceStopRef.current += 1;
+        const limit = STOP_LIMITS[settingsRef.current.stopMode];
+        // Got through the rough patch: the run of stops is over.
+        if (sinceStopRef.current >= 16 && st.sum <= limit / 3) stopsRef.current = 0;
+        if (st.tripped && !tripLockRef.current) tripped = true;
+      }
+      scheduleFlush();
+      if (!tripped) return;
+      tripLockRef.current = true;
+      sinceStopRef.current = 0;
+      const info = buildStop();
+      // Inside a loop the pass is played out: the stop lands at the wrap.
+      if (args.current.looping) pendingStopRef.current = info;
+      else showStop(info);
+    },
+    [buildStop, scheduleFlush, showStop],
+  );
+
+  // --- audio events --------------------------------------------------------
+
+  useEffect(() => {
+    const audio = a.audioRef.current;
+    const ctx = getAudioContext();
+    if (!a.enabled || !audio || !ctx || !sessionRef.current || inputStatus !== "live") return;
+    const session = sessionRef.current;
+    const clock = new AudioClock(audio, { context: ctx });
+    let raf = 0;
+    let started = false;
+    let lastMedia = audio.currentTime;
+
+    const rate = () => audio.playbackRate || 1;
+    const syncGrace = () => session.setGrace(0.12 + latencySec());
+    syncGrace();
+    session.setRate(rate());
+
+    const begin = () => {
+      session.begin(audio.currentTime, rate());
+      monitorRef.current.reset();
+      tripLockRef.current = false;
+      sinceStopRef.current = 0;
+      started = true;
+      scheduleFlush();
+    };
+
+    const tick = () => {
+      if (audio.paused) return;
+      lastMedia = clock.now();
+      applyChanges(session.advance(lastMedia));
+      raf = requestAnimationFrame(tick);
+    };
+
+    const onPlay = () => {
+      syncGrace();
+      session.setRate(rate());
+      if (!started) begin();
+      setEndSummary(null);
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(tick);
+    };
+    const onPause = () => cancelAnimationFrame(raf);
+    const onRate = () => session.setRate(rate());
+
+    const passEnded = (summary: Summary) => {
+      const percent = Math.round(args.current.speed * 100);
+      let rampedTo: number | null = null;
+      // A clean pass earns a step back toward the speed you started from.
+      if (isCleanPass(summary) && percent < targetPercentRef.current) {
+        rampedTo = fasterSpeed(percent, targetPercentRef.current);
+        selfSpeedRef.current = rampedTo / 100;
+        args.current.setSpeedPercent(rampedTo);
+        stopsRef.current = 0;
+      }
+      setPassNote({ accuracy: summary.accuracy, judged: summary.judged, rampedTo });
+    };
+
+    const onSeeked = () => {
+      const t = audio.currentTime;
+      const wrapped = !audio.paused && args.current.looping && lastMedia - t > 0.5;
+      if (wrapped) {
+        applyChanges(session.settleBefore(lastMedia));
+        passEnded(session.summary());
+        session.begin(t, rate());
+        monitorRef.current.reset();
+        tripLockRef.current = false;
+        const pending = pendingStopRef.current;
+        pendingStopRef.current = null;
+        if (pending) showStop(pending);
+      } else {
+        session.seek(t, rate());
+        monitorRef.current.reset();
+        tripLockRef.current = false;
+        pendingStopRef.current = null;
+      }
+      lastMedia = t;
+      scheduleFlush();
+    };
+
+    const onEnded = () => {
+      applyChanges(session.finish());
+      const summary = session.summary();
+      if (summary.judged > 0) setEndSummary(summary);
+      started = false;
+      stopsRef.current = 0;
+    };
+
+    audio.addEventListener("play", onPlay);
+    audio.addEventListener("pause", onPause);
+    audio.addEventListener("ratechange", onRate);
+    audio.addEventListener("seeked", onSeeked);
+    audio.addEventListener("ended", onEnded);
+    if (!audio.paused) onPlay();
+
+    const off = input.onPluck((ev: PluckEvent) => {
+      if (audio.paused) return;
+      pluckTimesRef.current.push(performance.now());
+      if (pluckTimesRef.current.length > 32) pluckTimesRef.current.shift();
+      const media = clock.mediaTimeAt(ev.time - latencySec());
+      applyChanges(session.pluck({ mediaTime: media, midi: ev.midi }));
+    });
+
+    return () => {
+      off();
+      cancelAnimationFrame(raf);
+      audio.removeEventListener("play", onPlay);
+      audio.removeEventListener("pause", onPause);
+      audio.removeEventListener("ratechange", onRate);
+      audio.removeEventListener("seeked", onSeeked);
+      audio.removeEventListener("ended", onEnded);
+      clock.dispose();
+    };
+    // `notes` is in the deps because the session is rebuilt with them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [a.enabled, a.audioRef, inputStatus, notes, input, applyChanges, scheduleFlush, showStop]);
+
+  // Cancel any queued frame on unmount.
+  useEffect(() => () => cancelAnimationFrame(flushRafRef.current), []);
+
+  // A manual speed change becomes the speed to climb back to.
+  useEffect(() => {
+    if (selfSpeedRef.current !== null && Math.abs(selfSpeedRef.current - a.speed) < 1e-6) {
+      selfSpeedRef.current = null;
+      return;
+    }
+    targetPercentRef.current = Math.round(a.speed * 100);
+  }, [a.speed]);
+
+  // Turning it off clears every mark and sheet.
+  useEffect(() => {
+    if (a.enabled) return;
+    setMarks(new Map());
+    setStop(null);
+    setEndSummary(null);
+    setPassNote(null);
+    stopsRef.current = 0;
+  }, [a.enabled]);
+
+  // --- stop sheet actions --------------------------------------------------
+
+  const resume = useCallback(
+    (opts: { bar?: number | null; percent?: number } = {}) => {
+      monitorRef.current.reset();
+      tripLockRef.current = false;
+      pendingStopRef.current = null;
+      setStop(null);
+      if (opts.percent !== undefined) {
+        selfSpeedRef.current = opts.percent / 100;
+        args.current.setSpeedPercent(opts.percent);
+      }
+      if (opts.bar) args.current.seekToBar(opts.bar);
+      args.current.resumePlayback();
+    },
+    [],
+  );
+
+  const stopActions = {
+    /** Try again, a bit slower, from where the trouble started. */
+    retrySlower: (info: StopInfo) => resume({ bar: info.fromBar, percent: info.slowerPercent }),
+    /** Loop the weakest bars. */
+    loopWeakest: (info: StopInfo) => {
+      const r = info.weakRange ?? (info.fromBar ? { from: info.fromBar, to: info.fromBar } : null);
+      if (!r) return resume();
+      args.current.loopBars(r.from, r.to);
+      resume({ bar: r.from });
+    },
+    keepGoing: () => resume(),
+    takeBreak: () => {
+      stopsRef.current = 0;
+      monitorRef.current.reset();
+      tripLockRef.current = false;
+      setStop(null);
+    },
+    /** Setup delay, not sloppy playing: shift the timing and carry on. */
+    adjustTiming: (info: StopInfo) => {
+      if (info.medianOffsetMs !== null) {
+        const key = deviceKey();
+        const cur = settingsRef.current.latencyMs[key] ?? Math.round(input.estimatedLatencySec * 1000);
+        updateSettings({
+          latencyMs: { ...settingsRef.current.latencyMs, [key]: cur + info.medianOffsetMs },
+        });
+      }
+      stopsRef.current = 0;
+      resume({ bar: info.fromBar });
+    },
+    dismiss: () => {
+      setStop(null);
+      tripLockRef.current = false;
+      monitorRef.current.reset();
+    },
+  };
+
+  return {
+    settings,
+    updateSettings,
+    input,
+    inputStatus,
+    inputError,
+    devices,
+    openInput,
+    closeInput,
+    selectDevice,
+    selectChannel,
+    notes,
+    ready: inputStatus === "live" && notes.length > 0,
+    bassTrack,
+    marks,
+    lastResult,
+    stats,
+    stop,
+    stopActions,
+    endSummary,
+    dismissEnd: () => setEndSummary(null),
+    passNote,
+    deviceKey,
+    latencySec,
+  };
+}
+
+/** Level and pitch at ~20 Hz for meters and the tuner, without re-rendering the player. */
+export function useInputMeter(input: BassInput, active: boolean) {
+  const [meter, setMeter] = useState<{ level: number; reading: PitchReading | null }>({
+    level: 0,
+    reading: null,
+  });
+  useEffect(() => {
+    if (!active) return;
+    const id = window.setInterval(
+      () => setMeter({ level: input.level, reading: input.reading }),
+      50,
+    );
+    return () => window.clearInterval(id);
+  }, [input, active]);
+  return meter;
+}
