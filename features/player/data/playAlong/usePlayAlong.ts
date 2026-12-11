@@ -117,6 +117,12 @@ interface ScoredNote extends ScoreNote {
 }
 
 const MIN_FREQ_FLOOR = 24;
+/**
+ * Worklet messages can arrive behind a dense render frame. Keep timing-only
+ * notes live long enough to score their original audio-context timestamp
+ * instead of finalising them as misses first.
+ */
+const TIMING_ONLY_GRACE_SEC = 0.35;
 
 export function usePlayAlong(a: Args) {
   const [settings, setSettings] = useState<PlayAlongSettings>(DEFAULT_PLAY_ALONG_SETTINGS);
@@ -250,7 +256,7 @@ export function usePlayAlong(a: Args) {
    * once the detector gives up on it.
    */
   const graceSec = () =>
-    (settingsRef.current.checkNotes ? GIVE_UP_SEC + 0.08 : 0.12) + latencySec();
+    (settingsRef.current.checkNotes ? GIVE_UP_SEC + 0.08 : TIMING_ONLY_GRACE_SEC) + latencySec();
 
   // --- notes ---------------------------------------------------------------
 
