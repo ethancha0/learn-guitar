@@ -2,10 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { X, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
-import type { SyncAnchor } from "@/features/library/data/songStore";
+import { SignInButton } from "@/components/auth/SignInButton";
+import { saveSongToAccount } from "@/features/library/data/saveToAccount";
+import {
+  getImportedSong,
+  isBrowserOnly,
+  type SyncAnchor,
+} from "@/features/library/data/songStore";
+import { useAccount } from "@/lib/supabase/useAccount";
 import type { SyncMap } from "@/features/player/data/syncMap";
 import type { SyncVerifyReport } from "@/features/player/data/syncVerify";
 import { useAlignCapability } from "@/features/player/data/alignCapability";
@@ -37,6 +45,95 @@ interface SyncDiagnosticsProps {
   dtwRunning: boolean;
   message?: string;
   onClose: () => void;
+}
+
+/**
+ * The Run button, or whatever has to happen before running can work. CI reads
+ * the song's files from the account, so there it needs a signed-in user and a
+ * song that has been saved; a dev machine aligns the files it is handed.
+ */
+function RunAlignment({
+  songId,
+  onCi,
+  running,
+  onRun,
+}: {
+  songId: string;
+  onCi: boolean;
+  running: boolean;
+  onRun: () => void;
+}) {
+  const account = useAccount();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const browserOnly = isBrowserOnly(getImportedSong(songId));
+
+  async function saveAndAlign() {
+    setSaving(true);
+    setError(null);
+    try {
+      const id = await saveSongToAccount(songId);
+      // Same view, under the id the song has now.
+      router.replace(pathname.replace(/[^/]+$/, encodeURIComponent(id)));
+    } catch (err) {
+      console.error("[SyncDiagnostics] could not save to account", err);
+      setError(
+        (err as { message?: string } | null)?.message ||
+          "Could not save this song. Please try again.",
+      );
+      setSaving(false);
+    }
+  }
+
+  if (onCi && account.status === "signed-out") {
+    return (
+      <>
+        <p className="text-xs leading-snug text-ink">
+          {browserOnly
+            ? "This song is only in this browser, so it can't be aligned yet. Sign in, then save it to your account from the library."
+            : "Sign in to align this song."}
+        </p>
+        <SignInButton variant="secondary" size="sm">
+          Sign in
+        </SignInButton>
+      </>
+    );
+  }
+
+  if (onCi && account.status === "signed-in" && (browserOnly || saving)) {
+    return (
+      <>
+        <p className="text-xs leading-snug text-ink">
+          This song is only in this browser. Alignment needs it in your account.
+        </p>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={saveAndAlign}
+          disabled={saving}
+        >
+          {saving ? "Saving…" : "Save to account and align"}
+        </Button>
+        {error && (
+          <p role="alert" className="text-xs leading-snug text-accent">
+            {error}
+          </p>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <Button variant="secondary" size="sm" onClick={onRun} disabled={running}>
+      {running
+        ? "Aligning… (DTW)"
+        : onCi
+          ? "Run DTW alignment (on CI)"
+          : "Run DTW alignment"}
+    </Button>
+  );
 }
 
 /**
@@ -311,24 +408,19 @@ export function SyncDiagnostics({
             )}
           </div>
         )}
-        {alignment.mode !== "unavailable" ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={onRunDtw}
-            disabled={dtwRunning}
-          >
-            {dtwRunning
-              ? "Aligning… (DTW)"
-              : alignment.mode === "dispatch"
-                ? "Run DTW alignment (on CI)"
-                : "Run DTW alignment"}
-          </Button>
-        ) : (
+        {alignment.mode === "unavailable" ? (
           <p className="text-xs leading-snug text-ink-muted">
             {alignment.message ??
               "Alignment is not available on this deployment."}
           </p>
+        ) : (
+          <RunAlignment
+            key={songId}
+            songId={songId}
+            onCi={alignment.mode === "dispatch"}
+            running={dtwRunning}
+            onRun={onRunDtw}
+          />
         )}
         {alignment.mode === "dispatch" && (
           <p className="text-xs leading-snug text-ink-muted">

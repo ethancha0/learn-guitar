@@ -1,7 +1,14 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
-import { Play } from "lucide-react";
-import { buttonVariants } from "@/components/ui/Button";
+import { Loader2, Play } from "lucide-react";
+import { SignInButton } from "@/components/auth/SignInButton";
+import { Button, buttonVariants } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
+import type { Account } from "@/lib/supabase/useAccount";
+import { saveSongToAccount } from "../data/saveToAccount";
+import { getAudioSync, isBrowserOnly } from "../data/songStore";
 import type { Song } from "../types/song";
 import { formatDuration } from "./formatDuration";
 import { DeleteSongDialog } from "./DeleteSongDialog";
@@ -44,16 +51,48 @@ function missingFile(song: Song): string | null {
  * The row's link is a layer over the whole row rather than wrapped around its
  * content, because Practice and Delete are their own controls and can't nest
  * inside another anchor. Those two sit above it.
+ *
+ * A song left over from before importing needed an account only exists in this
+ * browser, and can't be aligned from here. Its row says so, and trades Practice
+ * for the way out.
  */
-export function SongRow({ song }: { song: Song }) {
+export function SongRow({
+  song,
+  account,
+}: {
+  song: Song;
+  account: Account["status"];
+}) {
   const missing = missingFile(song);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const stranded =
+    isBrowserOnly(song) && (account === "signed-in" || account === "signed-out");
+  const aligned = (getAudioSync(song.id)?.syncMap?.points.length ?? 0) >= 2;
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    try {
+      // The song changes id, so this row goes away when it works.
+      await saveSongToAccount(song.id);
+    } catch (err) {
+      console.error("[SongRow] could not save to account", err);
+      setError(
+        (err as { message?: string } | null)?.message ||
+          "Could not save this song. Please try again.",
+      );
+      setSaving(false);
+    }
+  }
 
   return (
     <li
       className={cn(
         SONG_COLUMNS,
         // The hairline starts at the text, not the edge, as in an inset list.
-        "group relative min-h-[72px] pl-5 pr-2.5 before:absolute before:bottom-0 before:left-5 before:right-5 before:h-px before:bg-rule last:before:hidden md:px-5 md:before:left-[80px]",
+        "group relative min-h-[72px] py-2 pl-5 pr-2.5 before:absolute before:bottom-0 before:left-5 before:right-5 before:h-px before:bg-rule last:before:hidden md:px-5 md:before:left-[80px]",
       )}
     >
       <Link
@@ -77,6 +116,19 @@ export function SongRow({ song }: { song: Song }) {
             <span className="md:hidden"> · {formatDuration(song.durationSec)}</span>
             {missing && <span className="text-ink"> · {missing}</span>}
           </p>
+          {stranded && (
+            <p
+              role={error ? "alert" : undefined}
+              className="mt-0.5 text-[13px] leading-[18px] text-accent"
+            >
+              {error ??
+                `${aligned ? "Only in this browser" : "Not aligned"}. ${
+                  account === "signed-in"
+                    ? "Save it to your account"
+                    : "Sign in"
+                } to ${aligned ? "keep it" : "fix"}.`}
+            </p>
+          )}
         </div>
       </div>
       <span className="pointer-events-none hidden text-sm text-ink-muted md:block">
@@ -89,15 +141,30 @@ export function SongRow({ song }: { song: Song }) {
         {formatDuration(song.durationSec)}
       </span>
       <div className="pointer-events-none relative z-[1] flex items-center justify-end gap-1 [&>*]:pointer-events-auto">
-        <Link
-          href={`/practice/${song.id}`}
-          className={buttonVariants({
-            variant: "plain",
-            className: "hidden md:inline-flex",
-          })}
-        >
-          Practice
-        </Link>
+        {!stranded ? (
+          <Link
+            href={`/practice/${song.id}`}
+            className={buttonVariants({
+              variant: "plain",
+              className: "hidden md:inline-flex",
+            })}
+          >
+            Practice
+          </Link>
+        ) : account === "signed-in" ? (
+          <Button
+            type="button"
+            variant="plain"
+            onClick={save}
+            disabled={saving}
+            aria-label={`Save ${song.title} to your account`}
+          >
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+            Save
+          </Button>
+        ) : (
+          <SignInButton variant="plain">Sign in</SignInButton>
+        )}
         <DeleteSongDialog song={song} />
       </div>
     </li>

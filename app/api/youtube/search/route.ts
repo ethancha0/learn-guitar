@@ -4,6 +4,7 @@ import {
   httpStatusForYouTubeError,
   YouTubeToolError,
 } from "@/lib/youtube/types";
+import { requireUser } from "@/lib/supabase/requireUser";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,9 @@ function errorResponse(err: unknown) {
 }
 
 export async function GET(request: Request) {
+  const denied = await requireUser();
+  if (denied) return denied;
+
   const url = new URL(request.url);
   const q = url.searchParams.get("q")?.trim();
 

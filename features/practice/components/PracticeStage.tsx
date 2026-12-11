@@ -25,6 +25,7 @@ import { LevelControl } from "@/features/player/components/LevelControl";
 import { SyncDiagnostics } from "@/features/player/components/SyncDiagnostics";
 import {
   queueAlignment,
+  recoverAlignment,
   useAlignmentJob,
 } from "@/features/player/data/alignmentQueue";
 import { getBackingAudio } from "@/features/player/data/audioStore";
@@ -302,6 +303,16 @@ export function PracticeStage({
       window.removeEventListener(AUDIO_SYNC_EVENT, reload);
     };
   }, [songId]);
+
+  // Practice can be the first thing to open a song on this device, so it looks
+  // for a missing mapping just as the player does.
+  const syncRecoveryRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!syncSettingsLoaded || !hasBacking) return;
+    if (syncRecoveryRef.current === songId) return;
+    syncRecoveryRef.current = songId;
+    void recoverAlignment(songId, () => base64ToBytes(tabData));
+  }, [songId, tabData, hasBacking, syncSettingsLoaded]);
 
   const persistSync = useCallback(
     (patch: Partial<AudioSyncSettings>) => {

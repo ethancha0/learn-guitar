@@ -21,12 +21,14 @@ import {
   setPreferredTrackIndex,
   type ImportedSong,
 } from "../data/songStore";
-import {
-  uploadSongToAccount,
-  dispatchSupabaseSongsChanged,
-} from "../data/supabaseSongStore";
+import { uploadSongToAccount } from "../data/supabaseSongStore";
 import { bytesToBase64 } from "../data/tabFile";
-import { putBackingAudio } from "@/features/player/data/audioStore";
+import {
+  deleteBackingAudio,
+  putBackingAudio,
+} from "@/features/player/data/audioStore";
+import { useAccount } from "@/lib/supabase/useAccount";
+import { SignInButton } from "@/components/auth/SignInButton";
 import { queueAlignment } from "@/features/player/data/alignmentQueue";
 import { Select } from "@/components/ui/Select";
 import type { YouTubeSearchResult } from "@/lib/youtube/types";
@@ -136,14 +138,14 @@ function parsePartIds(header: string | null): number[] {
     .filter((value) => Number.isInteger(value));
 }
 
-function accountSyncErrorMessage(err: unknown): string {
+function uploadErrorMessage(err: unknown): string {
+  // Supabase rejects with plain objects as well as Errors.
   const message =
     err && typeof err === "object" && "message" in err
       ? String((err as { message?: unknown }).message ?? "")
       : "";
-  return message
-    ? `Saved on this device, but account sync failed: ${message}`
-    : "Saved on this device, but account sync failed. Check your Supabase setup and try signing in again.";
+  const reason = message ? ` (${message.replace(/\.$/, "")})` : "";
+  return `The song could not be saved to your account${reason}. Your files are still here, so you can try again.`;
 }
 
 function isQuotaExceededError(err: unknown): boolean {
@@ -495,6 +497,7 @@ function SuccessState() {
 }
 
 export function ImportSongDialog() {
+  const account = useAccount();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [stage, setStage] = useState<ImportStage>("compose");
@@ -560,6 +563,13 @@ export function ImportSongDialog() {
     setStage("compose");
   }
 
+  /** Back to the form with everything still chosen, so it can be retried. */
+  function failImport(message: string) {
+    setBusy(false);
+    setStage("compose");
+    setError(message);
+  }
+
   async function handleFinish() {
     if (!ready || busy) return;
     setBusy(true);
@@ -586,8 +596,7 @@ export function ImportSongDialog() {
         await putBackingAudio(id, audioFiles[0]);
       } catch (err) {
         if (isQuotaExceededError(err)) {
-          setBusy(false);
-          setError(
+          failImport(
             "That audio file is too large to store on this device. Try a shorter YouTube result or import a smaller local audio file.",
           );
           return;
@@ -628,37 +637,23 @@ export function ImportSongDialog() {
           : undefined,
       };
 
-      let savedSong = song;
+      // The song joins the library only once the account has it. `null` means
+      // this build has no accounts, and then the browser is where songs live.
+      let uploaded: ImportedSong | null;
       try {
-        const persisted = await uploadSongToAccount({
+        uploaded = await uploadSongToAccount({
           song,
           tabFile,
           audioFile: audioFiles[0],
         });
-        if (persisted) {
-          savedSong = { ...persisted, tabData };
-          addImportedSong(savedSong);
-          dispatchSupabaseSongsChanged();
-        } else {
-          try {
-            addImportedSong(song);
-          } catch (err) {
-            if (isQuotaExceededError(err)) {
-              setBusy(false);
-              setError(
-                "Local song storage is full. Sign in to save songs to your account, or remove older local-only imports.",
-              );
-              return;
-            }
-            throw err;
-          }
-        }
       } catch (err) {
-        console.error("[ImportSongDialog] Supabase upload failed", err);
-        setError(accountSyncErrorMessage(err));
-        setBusy(false);
+        console.error("[ImportSongDialog] upload failed", err);
+        await deleteBackingAudio(id).catch(() => undefined);
+        failImport(uploadErrorMessage(err));
         return;
       }
+      const savedSong = uploaded ?? song;
+      addImportedSong(savedSong);
 
       if (tabPartIds.length && songsterrTrackIndex !== null) {
         const gpIndex = tabPartIds.indexOf(songsterrTrackIndex);
@@ -682,9 +677,7 @@ export function ImportSongDialog() {
       reset();
       router.push(`/player/${savedSong.id}`);
     } catch (err) {
-      setBusy(false);
-      setStage("compose");
-      setError(
+      failImport(
         isQuotaExceededError(err)
           ? "That tab file is too large to store locally."
           : "Could not import that song. Check the file and try again.",
@@ -905,6 +898,12 @@ export function ImportSongDialog() {
     }
   }
 
+  // Not while the dialog is open: a session that ends mid-import should not
+  // throw away the files already chosen.
+  if (account.status === "signed-out" && !open) {
+    return <SignInButton>Sign in to import</SignInButton>;
+  }
+
   return (
     <Dialog
       open={open}
@@ -915,7 +914,7 @@ export function ImportSongDialog() {
       }}
     >
       <DialogTrigger asChild>
-        <Button>
+        <Button disabled={account.status === "loading"}>
           <Plus className="h-[18px] w-[18px]" />
           Import song
         </Button>

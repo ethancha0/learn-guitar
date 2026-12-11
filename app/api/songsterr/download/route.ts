@@ -1,6 +1,7 @@
 import { songsterrErrorResponse } from "@/lib/songsterr/errorResponse";
 import { convertRevisionToGp7 } from "@/lib/songsterr/gp7";
 import { fetchRevisionParts, resolveRevisionMeta } from "@/lib/songsterr/revision";
+import { requireUser } from "@/lib/supabase/requireUser";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +26,9 @@ function contentDisposition(fileName: string): string {
 }
 
 export async function POST(request: Request) {
+  const denied = await requireUser();
+  if (denied) return denied;
+
   let input: unknown;
   try {
     const body = (await request.json()) as { url?: unknown; songId?: unknown };

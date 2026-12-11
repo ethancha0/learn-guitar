@@ -16,8 +16,9 @@ recording with an alignment pipeline built for real-song tempo drift.
   users practice against the source audio.
 - Generates score-to-audio maps with either a fast onset/offset estimate or a
   dev-only DTW pipeline for nonlinear tempo alignment.
-- Persists local songs in IndexedDB/localStorage, with optional Supabase Auth,
-  Postgres metadata, private Storage files, and row-level security for accounts.
+- Keeps songs in the signed-in user's account: Supabase Auth, Postgres metadata,
+  private Storage files, and row-level security. Importing needs a sign-in;
+  without a Supabase project configured, songs stay in the browser instead.
 - Includes diagnostics for alignment quality: waveform overlays, bar/beat
   markers, manual anchors, onset residuals, and DTW retry controls.
 
@@ -28,7 +29,7 @@ Library / ImportSongDialog
   -> Songsterr API routes resolve metadata and convert revisions to .gp files
   -> YouTube API routes use yt-dlp + ffprobe/ffmpeg for search and audio import
   -> tab bytes are stored as song metadata; audio Blob is cached in IndexedDB
-  -> signed-in users also upload tab/audio files to Supabase Storage and metadata to Postgres
+  -> tab/audio files upload to Supabase Storage and metadata to Postgres, then the song is added
   -> player route opens immediately and queues background alignment
 
 Player / AlphaTabPlayer
@@ -58,8 +59,8 @@ Alignment / align/
 - **Tab import:** Songsterr lookup/download helpers resolve current revisions
   and convert fetched parts into Guitar Pro data for alphaTab.
 - **Persistence:** IndexedDB for large local audio Blobs, localStorage for small
-  preferences/sync metadata, and optional Supabase Auth + Postgres + private
-  Storage for account-backed imports.
+  preferences/sync metadata, and Supabase Auth + Postgres + private Storage for
+  imports (optional in local development).
 - **Alignment:** TypeScript `SyncMap` utilities plus a Python offline pipeline
   using librosa, fluidsynth, and SyncToolbox MrMsDTW.
 - **Testing:** Vitest unit tests cover sync maps, audio clocks, alignment queue

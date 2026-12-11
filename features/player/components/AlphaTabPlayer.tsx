@@ -40,10 +40,8 @@ import {
   patchAudioSync,
   type AudioSyncSettings,
   type ScoreAppearance,
-  applyRemoteSyncMap,
   type StoredSyncMap,
 } from "@/features/library/data/songStore";
-import { fetchSyncMapFromAccount } from "@/features/library/data/supabaseSongStore";
 import { getBackingAudio } from "@/features/player/data/audioStore";
 import {
   SPEED_PERCENT_STEP,
@@ -68,7 +66,7 @@ import { extractScoreTimeline } from "@/features/player/data/scoreTimeline";
 import { OffsetSyncGenerator } from "@/features/player/data/syncGenerator";
 import {
   queueAlignment,
-  resumeDispatchedAlignment,
+  recoverAlignment,
   useAlignmentJob,
 } from "@/features/player/data/alignmentQueue";
 import { installSyncDebug } from "@/features/player/data/syncDebug";
@@ -926,82 +924,16 @@ export function AlphaTabPlayer({
     };
   }, [songId]);
 
-  /**
-   * Make sure an opened song ends up with a real mapping.
-   *
-   * Import queues DTW in the tab that did the importing, so the run is lost if
-   * that tab is reloaded or closed mid-flight — and because the queue marks the
-   * song `pending` before starting, an interrupted run also leaves the player
-   * stuck behind its "Preparing synced playback" overlay for good. Songs
-   * imported where alignment is unavailable never get a map at all.
-   *
-   * So on open, when this device has no usable map: take the account's map if
-   * the song has one (solved on another device, or before localStorage was
-   * cleared), and otherwise run the alignment that never happened.
-   *
-   * `alignmentJob` only knows about runs from this page load, so `pending` with
-   * no job is exactly the interrupted case. The re-run is `force`d, which skips
-   * the queue's own `pending` write — a song that has never been aligned stays
-   * playable on the offset fallback while DTW works, and the map swaps in live
-   * when it lands, via the store event the effect above listens for.
-   */
+  // Make sure an opened song ends up with a real mapping: the account's, or a
+  // run that never happened. Once per song, and nothing here cancels it; see
+  // `recoverAlignment` for why that matters.
   const syncRecoveryRef = useRef<string | null>(null);
   useEffect(() => {
     if (!syncSettingsLoaded || !hasBacking || !tabData) return;
-    if ((storedSyncMap?.points.length ?? 0) >= 2) return;
     if (syncRecoveryRef.current === songId) return;
     syncRecoveryRef.current = songId;
-
-    // A run this page load started is already on its way; leave it alone.
-    const interrupted = dtwStatus === "pending" && !alignmentJob;
-    if (dtwStatus === "pending" && !interrupted) return;
-
-    let cancelled = false;
-    void (async () => {
-      const remote = await fetchSyncMapFromAccount(songId).catch(() => null);
-      if (cancelled) return;
-      if (remote) {
-        applyRemoteSyncMap(songId, remote);
-        return;
-      }
-      // A run is already out there; re-dispatching would supersede it and, for
-      // someone who keeps reopening the song, it would never finish. Watch it
-      // instead — the player is blocked on this song until the map lands, so
-      // something has to be looking for it.
-      if (dtwStatus === "queued") {
-        await resumeDispatchedAlignment(songId);
-        return;
-      }
-      // A genuine failure is not retried on every open; it costs a minute of
-      // CPU each time. The diagnostics panel can re-run it by hand.
-      if (dtwStatus === "failed") return;
-
-      const blob = await getBackingAudio(songId);
-      if (cancelled || !blob) return;
-      await queueAlignment({
-        songId,
-        gpBytes: base64ToBytes(tabData),
-        audioBlob: blob,
-        scoreDurationSec,
-        audioDurationSec,
-        force: true,
-      });
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    songId,
-    tabData,
-    hasBacking,
-    syncSettingsLoaded,
-    storedSyncMap,
-    dtwStatus,
-    alignmentJob,
-    scoreDurationSec,
-    audioDurationSec,
-  ]);
+    void recoverAlignment(songId, () => base64ToBytes(tabData));
+  }, [songId, tabData, hasBacking, syncSettingsLoaded]);
 
   // Alignment progress reaches the UI through the same message channel as the
   // manual controls, so whichever acted last is what the panel shows.

@@ -23,6 +23,7 @@ import {
 } from "@/features/library/data/songStore";
 import { DtwSyncGenerator } from "./syncGenerator";
 import { alignCapability } from "./alignCapability";
+import { getBackingAudio } from "./audioStore";
 import { fetchSyncMapFromAccount } from "@/features/library/data/supabaseSongStore";
 import { applyRemoteSyncMap } from "@/features/library/data/songStore";
 
@@ -136,7 +137,11 @@ async function alignByDispatch(req: AlignmentRequest): Promise<AlignmentJob> {
       .json()
       .then((d: { message?: string }) => d.message)
       .catch(() => undefined);
-    patchAudioSync(req.songId, { dtwStatus: "failed" });
+    // Signed out, or not an account song: the run never started, so nothing
+    // about this song failed. `failed` is never retried on open, and would
+    // still be there after the user signed in.
+    const refused = res.status === 401 || res.status === 404;
+    patchAudioSync(req.songId, { dtwStatus: refused ? undefined : "failed" });
     return setJob(req.songId, {
       state: "failed",
       message: detail ?? `Could not queue alignment (${res.status}).`,
@@ -283,6 +288,58 @@ async function align(req: AlignmentRequest): Promise<AlignmentJob> {
       message: `DTW alignment error: ${(err as Error).message}`,
     });
   }
+}
+
+/**
+ * Make sure an opened song ends up with a real mapping.
+ *
+ * Import queues DTW in the tab that did the importing, so the run is lost if
+ * that tab is reloaded or closed mid-flight, leaving the song `pending` and the
+ * player behind its loading overlay. A device that never had the map (a second
+ * computer, cleared storage) has none to play with either.
+ *
+ * So when this device has no usable map: take the account's if the song has
+ * one, and otherwise run the alignment that never happened.
+ *
+ * This deliberately takes no cancel signal. It used to live in a player effect
+ * that cancelled it whenever a dependency changed, and the recording's duration
+ * always arrives during the account lookup, so it never got past that lookup
+ * for anyone signed in. Everything it does is keyed by song id and written to
+ * the store, so finishing after the player has moved on is harmless.
+ */
+export async function recoverAlignment(
+  songId: string,
+  gpBytes: () => Uint8Array,
+): Promise<void> {
+  if (typeof window === "undefined" || hasUsableMap(songId)) return;
+
+  // `jobs` only knows this page load, so `pending` with no job is an
+  // interrupted run; with one, the run is already on its way.
+  const status = getAudioSync(songId)?.dtwStatus;
+  const active = jobs.get(songId)?.state;
+  if (active === "queued" || active === "running") return;
+
+  const remote = await fetchSyncMapFromAccount(songId).catch(() => null);
+  // Another run may have finished while the account was being asked.
+  if (hasUsableMap(songId)) return;
+  if (remote) {
+    applyRemoteSyncMap(songId, remote);
+    return;
+  }
+  // A run is already out there; re-dispatching would supersede it and, for
+  // someone who keeps reopening the song, it would never finish. Watch it
+  // instead: the player is blocked on this song until the map lands.
+  if (status === "queued") {
+    await resumeDispatchedAlignment(songId);
+    return;
+  }
+  // A genuine failure is not retried on every open; it costs a minute of CPU
+  // each time. The diagnostics panel can re-run it by hand.
+  if (status === "failed") return;
+
+  const audioBlob = await getBackingAudio(songId);
+  if (!audioBlob) return;
+  await queueAlignment({ songId, gpBytes: gpBytes(), audioBlob, force: true });
 }
 
 // --- React binding -------------------------------------------------------------

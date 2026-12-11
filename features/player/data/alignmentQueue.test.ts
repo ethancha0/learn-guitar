@@ -8,6 +8,8 @@ import type { StoredSyncMap } from "@/features/library/data/songStore";
  * and the dispatch test drives `fetchSyncMapFromAccount` directly.
  */
 const fetchSyncMapFromAccount = vi.fn<() => Promise<StoredSyncMap | null>>();
+const getBackingAudio = vi.fn<() => Promise<Blob | undefined>>();
+vi.mock("./audioStore", () => ({ getBackingAudio: () => getBackingAudio() }));
 vi.mock("@/features/library/data/supabaseSongStore", () => ({
   fetchSyncMapFromAccount: () => fetchSyncMapFromAccount(),
   saveSyncMapToAccount: async () => undefined,
@@ -366,5 +368,122 @@ describe("queueAlignment", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("a run the server refused to start", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchSyncMapFromAccount.mockReset();
+  });
+
+  const dispatchAnswering = (status: number) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: unknown, init?: { method?: string }) =>
+        init?.method === "POST"
+          ? Response.json({ message: "no" }, { status })
+          : Response.json({ mode: "dispatch" }),
+      ),
+    );
+
+  // `failed` is never retried on open, so recording one here would leave the
+  // song unaligned even after the user signs in.
+  it.each([401, 404])("does not mark the song failed on %i", async (status) => {
+    const { queue, songStore } = await load();
+    dispatchAnswering(status);
+    expect(await queue.queueAlignment(request("song"))).toMatchObject({
+      state: "failed",
+      message: "no",
+    });
+    expect(songStore.getAudioSync("song")?.dtwStatus).toBeUndefined();
+  });
+
+  it("still marks it failed when the run itself could not be queued", async () => {
+    const { queue, songStore } = await load();
+    dispatchAnswering(502);
+    await queue.queueAlignment(request("song"));
+    expect(songStore.getAudioSync("song")?.dtwStatus).toBe("failed");
+  });
+});
+
+describe("recoverAlignment", () => {
+  const REMOTE: StoredSyncMap = {
+    points: OK_RESPONSE.points,
+    method: "dtw:mrmsdtw",
+    status: "ok",
+    createdAt: 1,
+  };
+  const gp = () => new Uint8Array([1, 2, 3]);
+
+  beforeEach(() => {
+    getBackingAudio.mockResolvedValue(new Blob(["audio"]));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchSyncMapFromAccount.mockReset();
+    getBackingAudio.mockReset();
+  });
+
+  // The player used to abandon this lookup if anything about it changed
+  // meanwhile, which the recording's duration always did.
+  it("installs the account's map however long the lookup takes", async () => {
+    const { queue, songStore } = await load();
+    const { fetchMock } = mockAlignEndpoint(OK_RESPONSE);
+    let answer!: (map: StoredSyncMap) => void;
+    fetchSyncMapFromAccount.mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+
+    const done = queue.recoverAlignment("song", gp);
+    songStore.patchAudioSync("song", { backingVol: 0.4 });
+    answer(REMOTE);
+    await done;
+
+    expect(songStore.getAudioSync("song")).toMatchObject({
+      syncMap: REMOTE,
+      dtwStatus: "ready",
+      backingVol: 0.4,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("aligns a song whose run was interrupted", async () => {
+    const { queue, songStore } = await load();
+    const { calls } = mockAlignEndpoint(OK_RESPONSE);
+    fetchSyncMapFromAccount.mockResolvedValue(null);
+    songStore.patchAudioSync("song", { dtwStatus: "pending" });
+
+    const done = queue.recoverAlignment("song", gp);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    calls[0].release();
+    await done;
+
+    expect(songStore.getAudioSync("song")?.dtwStatus).toBe("ready");
+  });
+
+  it("takes the account's map for a song that failed here", async () => {
+    const { queue, songStore } = await load();
+    mockAlignEndpoint(OK_RESPONSE);
+    fetchSyncMapFromAccount.mockResolvedValue(REMOTE);
+    songStore.patchAudioSync("song", { dtwStatus: "failed" });
+    await queue.recoverAlignment("song", gp);
+    expect(songStore.getAudioSync("song")?.dtwStatus).toBe("ready");
+  });
+
+  it("does not retry a real failure by itself", async () => {
+    const { queue, songStore } = await load();
+    const { fetchMock } = mockAlignEndpoint(OK_RESPONSE);
+    fetchSyncMapFromAccount.mockResolvedValue(null);
+    songStore.patchAudioSync("song", { dtwStatus: "failed" });
+    await queue.recoverAlignment("song", gp);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("leaves a song that already has a map alone", async () => {
+    const { queue, songStore } = await load();
+    songStore.applyRemoteSyncMap("song", REMOTE);
+    await queue.recoverAlignment("song", gp);
+    expect(fetchSyncMapFromAccount).not.toHaveBeenCalled();
   });
 });

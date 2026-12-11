@@ -28,24 +28,35 @@ beat positions), so there is exactly one source of truth for the mapping.
 At 170 BPM a sixteenth note is 88 ms, so anything that blurs the timeline by
 ~100 ms can slide the alignment a whole subdivision.
 
-**Exactly one knob is set away from the SyncToolbox defaults**, because it is
-the only one that survived measurement on real music:
+**Two knobs are set away from the SyncToolbox defaults**, because they are the
+ones that survived measurement on real music:
 
 * **Feature rate.** `--fast-profile auto` raises it to 100 Hz (10 ms frames)
   above `FAST_BPM`. Measured on *Monster* (170 BPM, 144 bars, scored against
   real onsets by `evaluate.py`): median residual 5.0 -> 3.9 ms, subdivision
   slips 40 -> 31. Runtime is unchanged, because the pitch filterbank dominates
   extraction and runs at the sample rate either way.
+* **`threshold_rec=1e6`** (library default 10000). MrMsDTW shrinks the search
+  band around the coarse path until it fits under this many cells. For a whole
+  song at 100 Hz, 10000 is so few that the fine pass cannot leave the coarse
+  one: 68-99% of path points sat exactly on the coarse 5-frame grid, where
+  chance is 4-8%. Checked on nine songs, the median error fell on seven of them
+  from 15-136 ms to 4-16 ms, on *Monster* from 31 to 11 ms, and was unchanged on
+  the ninth.
+
+  An earlier note here called this setting harmful (3.9 -> 15.4 ms on
+  *Monster*). That was `evaluate.py`'s residual, which measures distance to the
+  *nearest* onset, so it cannot see a path that is a whole beat or subdivision
+  out, and scored such paths as good. Every residual quoted in this docstring
+  comes from it, so treat those numbers with that in mind.
 
 Everything else stays at the library defaults, and the reasons are worth
 recording because several of them are counter-intuitive:
 
-* **`step_weights=(1.5, 1.5, 2.0)` and `threshold_rec=1e6`** are what
-  SyncToolbox's own `sync_audio_audio` demo uses, and an earlier revision of
-  this file adopted them. On a clean synthetic fixture they measured neutral.
-  On real music they are **clearly harmful** — worse in all eight pairings
-  tried, e.g. 3.9 -> 13.8 ms median for the step weights and 3.9 -> 15.4 ms for
-  the threshold. Do not re-adopt them without re-measuring.
+* **`step_weights=(1.5, 1.5, 2.0)`** is what SyncToolbox's own
+  `sync_audio_audio` demo uses, and an earlier revision of this file adopted it.
+  It measured neutral on a clean synthetic fixture and worse on real music, with
+  either threshold. Do not re-adopt it without re-measuring.
 * Shortening the **DLNCO decay** to about one subdivision, and lowering
   **`alpha`** to weight onsets over chroma, both measured neutral-to-harmful.
 
@@ -85,12 +96,12 @@ FAST_FEATURE_RATE = 100
 FAST_BPM = 140
 #: SyncToolbox's DLNCO decay length, in frames.
 DEFAULT_DLNCO_DECAY = 10
-#: SyncToolbox library defaults. Its `sync_audio_audio` demo suggests
-#: (1.5, 1.5, 2.0) with threshold_rec 1e6, and an earlier revision of this file
-#: adopted that pair — but measured on real material both were clearly harmful
-#: (see the module docstring), so we stay on the library values.
+#: The SyncToolbox library default. Its `sync_audio_audio` demo suggests
+#: (1.5, 1.5, 2.0), which measured worse on real material (module docstring).
 DEFAULT_STEP_WEIGHTS = (1.0, 1.0, 1.0)
-DEFAULT_THRESHOLD_REC = 10000
+#: Far above the library's 10000, which pins the fine path to the coarse one
+#: (module docstring).
+DEFAULT_THRESHOLD_REC = 10**6
 
 _ALIGN_DIR = str(Path(__file__).resolve().parent)
 if _ALIGN_DIR not in sys.path:

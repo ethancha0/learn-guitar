@@ -176,10 +176,25 @@ function selectSongRow(songId: string) {
   );
 }
 
+/** Best-effort: a stranded file is invisible to the user, so only log it. */
+async function removeSongFiles(paths: string[]): Promise<void> {
+  const { error } = await createClient().storage.from(BUCKET).remove(paths);
+  if (error) {
+    console.error("[supabaseSongStore] could not remove song files", error);
+  }
+}
+
 export function dispatchSupabaseSongsChanged(): void {
   window.dispatchEvent(new Event(SUPABASE_SONGS_EVENT));
 }
 
+/**
+ * Uploads a song's files and adds its row to the signed-in account. Resolves to
+ * `null` only when this build has no accounts; signed out, it throws.
+ *
+ * All or nothing: a failure removes whatever was uploaded, so trying again
+ * starts clean and no orphaned files are left behind.
+ */
 export async function uploadSongToAccount({
   song,
   tabFile,
@@ -195,8 +210,10 @@ export async function uploadSongToAccount({
     data: { user },
     error: userError,
   } = await supabase.auth.getUser();
-  if (userError) throw userError;
-  if (!user) return null;
+  // A missing session arrives as an error too, so it has to be told apart from
+  // one worth reporting in its own words.
+  if (userError && userError.name !== "AuthSessionMissingError") throw userError;
+  if (!user) throw new Error("Sign in to import songs.");
 
   const tabPath = `${user.id}/${song.id}/${safePathPart(tabFile.name)}`;
   const audioPath = `${user.id}/${song.id}/${safePathPart(audioFile.name)}`;
@@ -212,23 +229,37 @@ export async function uploadSongToAccount({
       }),
   ]);
 
-  if (tabUpload.error) throw tabUpload.error;
-  if (audioUpload.error) throw audioUpload.error;
+  const uploadError = tabUpload.error ?? audioUpload.error;
+  if (uploadError) {
+    await removeSongFiles([tabPath, audioPath]);
+    throw uploadError;
+  }
 
-  await insertSongRow({
-    id: song.id,
-    user_id: user.id,
-    title: song.title,
-    artist: song.artist,
-    duration_sec: song.durationSec,
-    bpm: song.bpm,
-    difficulty: song.difficulty,
-    tab_path: tabPath,
-    audio_path: audioPath,
-    tab_file_name: song.tabFileName,
-    audio_file_names: song.audioFileNames,
-    youtube_source: song.youtubeSource ?? null,
-  });
+  try {
+    await insertSongRow({
+      id: song.id,
+      user_id: user.id,
+      title: song.title,
+      artist: song.artist,
+      duration_sec: song.durationSec,
+      bpm: song.bpm,
+      difficulty: song.difficulty,
+      tab_path: tabPath,
+      audio_path: audioPath,
+      tab_file_name: song.tabFileName,
+      audio_file_names: song.audioFileNames,
+      youtube_source: song.youtubeSource ?? null,
+    });
+  } catch (err) {
+    // The insert can succeed and only its response be lost. Deleting the files
+    // then would break a saved song, so ask before cleaning up, and leave them
+    // alone unless the answer is a definite "no such row".
+    const { data, error } = await selectSongRow(song.id);
+    if (!data) {
+      if (error?.code === "PGRST116") await removeSongFiles([tabPath, audioPath]);
+      throw err;
+    }
+  }
 
   const persisted = {
     ...song,
@@ -311,16 +342,9 @@ export async function deleteSongFromAccount(songId: string): Promise<void> {
   if (error || !data) return;
 
   const paths = [data.tab_path, data.audio_path].filter(Boolean);
-  if (paths.length) {
-    const { error: storageError } = await supabase.storage
-      .from(BUCKET)
-      .remove(paths);
-    // A stranded blob is invisible to the user; a song that refuses to delete
-    // is not. Log and still drop the row, which is what the library reads.
-    if (storageError) {
-      console.error("[supabaseSongStore] could not remove song files", storageError);
-    }
-  }
+  // A song that refuses to delete is worse than a stranded file, so the row,
+  // which is what the library reads, goes either way.
+  if (paths.length) await removeSongFiles(paths);
 
   const { error: deleteError } = await supabase
     .from("songs")
