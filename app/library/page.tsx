@@ -1,15 +1,14 @@
 import { PageHeader } from "@/components/ui/PageHeader";
-import { CatalogueEyebrow } from "@/features/library/components/CatalogueEyebrow";
 import { ImportSongDialog } from "@/features/library/components/ImportSongDialog";
 import { LibrarySongGrid } from "@/features/library/components/LibrarySongGrid";
+import { SongCount } from "@/features/library/components/SongCount";
 
 export default function LibraryPage() {
   return (
-    <div className="flex flex-col gap-[22px]">
+    <div className="flex flex-col gap-6 md:gap-11">
       <PageHeader
-        eyebrow={<CatalogueEyebrow />}
         title="Library"
-        subtitle="Open the score, or drop into rhythm practice."
+        subtitle={<SongCount />}
         actions={<ImportSongDialog />}
       />
       <LibrarySongGrid />

@@ -1,23 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, Spectral } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/layout/AppShell";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
-/** Titles, song names, stat figures and the wordmark. */
-const spectral = Spectral({
+/** Only reached where the system font isn't San Francisco; see tailwind.config. */
+const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "600", "700"],
-  style: ["normal", "italic"],
-  variable: "--font-spectral",
-  display: "swap",
-});
-
-/** Every number and every uppercase micro-label, plus the body default. */
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-plex-mono",
+  variable: "--font-inter",
   display: "swap",
 });
 
@@ -31,8 +21,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   // The score is the point of the app, so pinch-zoom stays available.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F4F1EA" },
-    { media: "(prefers-color-scheme: dark)", color: "#131417" },
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+    { media: "(prefers-color-scheme: dark)", color: "#151517" },
   ],
   viewportFit: "cover",
 };
@@ -45,12 +35,12 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${spectral.variable} ${plexMono.variable}`}
+      className={inter.variable}
       suppressHydrationWarning
     >
       <head>
         {/* Resolves the theme class before first paint so the app never
-            flashes Paper on its way to Lamp. */}
+            flashes light on its way to dark. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>

@@ -17,7 +17,7 @@ export const DialogOverlay = forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-ink/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 bg-black/35 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className,
     )}
     {...props}
@@ -36,7 +36,7 @@ export const DialogContent = forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed left-1/2 top-1/2 z-50 grid w-full max-w-2xl origin-center gap-5 rounded-sm border border-rule-strong bg-paper-raised p-8 [translate:-50%_-50%] focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+        "fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-32px)] max-w-2xl origin-center gap-5 rounded-xl bg-paper-raised p-6 shadow-float sm:p-8 [translate:-50%_-50%] focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
         className,
       )}
       {...props}
@@ -44,7 +44,7 @@ export const DialogContent = forwardRef<
       {children}
       {showClose && (
         <DialogPrimitive.Close
-          className="absolute right-5 top-5 rounded-sm p-1 text-ink-faint transition-colors hover:text-ink focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="absolute right-5 top-5 grid h-11 w-11 place-items-center rounded-full bg-fill text-ink hover:bg-track focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent"
           aria-label="Close"
         >
           <X className="h-4 w-4" />
@@ -80,7 +80,7 @@ export const DialogTitle = forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn("font-display text-2xl font-bold tracking-[-0.025em] text-ink", className)}
+    className={cn(" pr-12 text-[28px] font-bold leading-[34px] tracking-[-0.026em] text-ink", className)}
     {...props}
   />
 ));
@@ -92,7 +92,7 @@ export const DialogDescription = forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("font-display text-[15px] italic text-ink-muted", className)}
+    className={cn("text-[15px] leading-[22px] text-ink-muted", className)}
     {...props}
   />
 ));

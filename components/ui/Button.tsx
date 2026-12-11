@@ -3,28 +3,28 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/cn";
 
 /**
- * Buttons in the "Score" identity are keys on a plate: 2px radius, hairline
- * rules instead of fills, and a Plex Mono label in uppercase. `default` is the
- * inked primary; `ghost` and `outline` are the transport keys.
+ * Capsule controls on a shared 44px height. One `default` (primary) per screen;
+ * `secondary` for everything beside it; `plain` inside rows and headers; `ghost`
+ * for icon buttons.
  */
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-sm font-mono text-[11px] font-semibold uppercase tracking-button transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-45",
+  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-full text-[15px] font-semibold tracking-[-0.01em] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-35",
   {
     variants: {
       variant: {
-        default:
-          "border border-ink bg-ink text-paper hover:border-ink-muted hover:bg-ink-muted",
-        ghost: "bg-transparent text-ink hover:bg-[var(--wash)]",
-        outline:
-          "border border-rule bg-transparent text-ink hover:bg-[var(--wash)]",
+        default: "bg-ink text-paper hover:opacity-80",
+        secondary: "bg-fill text-ink hover:bg-track",
+        ghost: "text-ink hover:bg-fill",
+        plain: "text-accent hover:opacity-70",
       },
       size: {
-        default: "h-9 px-4",
-        sm: "h-8 px-3",
-        lg: "h-10 px-5",
-        icon: "h-[30px] w-[30px] px-0",
+        default: "h-11 px-5",
+        sm: "h-9 px-4 text-sm",
+        icon: "h-11 w-11",
+        iconSm: "h-9 w-9",
       },
     },
+    compoundVariants: [{ variant: "plain", size: "default", class: "px-2" }],
     defaultVariants: {
       variant: "default",
       size: "default",
@@ -47,8 +47,5 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 );
 Button.displayName = "Button";
 
-/**
- * An engaged transport toggle (loop on, metronome on, mixer open) inverts to
- * ink — a colour tint alone isn't enough signal at this weight.
- */
-export const engagedKey = "border-ink bg-ink text-paper hover:bg-ink";
+/** An active toggle (loop on, count-in on, mixer open). */
+export const engagedKey = "bg-accent-wash text-accent hover:bg-accent-wash";

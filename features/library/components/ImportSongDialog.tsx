@@ -4,17 +4,7 @@ import { useRef, useState, type DragEvent } from "react";
 import { useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, motion } from "motion/react";
-import {
-  AudioLines,
-  Check,
-  ExternalLink,
-  FileMusic,
-  Guitar,
-  Loader2,
-  Search,
-  X,
-  Youtube,
-} from "lucide-react";
+import { Check, ExternalLink, Loader2, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import {
@@ -49,8 +39,6 @@ import { tuningLabel } from "@/lib/songsterr/tuning";
 import type { Song } from "../types/song";
 import { formatDuration } from "./formatDuration";
 
-const MotionButton = motion.create(Button);
-
 const overlayVariants = {
   hidden: { opacity: 0 },
   show: { opacity: 1 },
@@ -59,20 +47,6 @@ const overlayVariants = {
 const modalVariants = {
   hidden: { opacity: 0, y: 14, scale: 0.98 },
   show: { opacity: 1, y: 0, scale: 1 },
-};
-
-const listVariants = {
-  hidden: {},
-  show: {
-    transition: {
-      staggerChildren: 0.05,
-    },
-  },
-};
-
-const rowVariants = {
-  hidden: { opacity: 0, y: 8 },
-  show: { opacity: 1, y: 0 },
 };
 
 type ImportStage = "compose" | "generating" | "success";
@@ -197,24 +171,28 @@ function readAudioDuration(file: File): Promise<number> {
   });
 }
 
-interface DropZoneProps {
+interface SourceSectionProps {
   title: string;
+  /** File types, shown until something is chosen. */
   hint: string;
-  icon: React.ReactNode;
   accept: string;
   multiple?: boolean;
   files: File[];
   onFiles: (files: File[]) => void;
   allowed: string[];
-  /** Flags this zone as the remaining blocker once the other inputs are done. */
+  /** Flags this half as the remaining blocker once the other is done. */
   needed?: boolean;
   busy?: boolean;
+  children: React.ReactNode;
 }
 
-function DropZone({
+/**
+ * One half of an import (the tab, or the recording): search for it, choose a
+ * file, or drop a file anywhere on the section.
+ */
+function SourceSection({
   title,
   hint,
-  icon,
   accept,
   multiple,
   files,
@@ -222,11 +200,12 @@ function DropZone({
   allowed,
   needed,
   busy,
-}: DropZoneProps) {
+  children,
+}: SourceSectionProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
-  function accept_(list: FileList | null) {
+  function acceptFiles(list: FileList | null) {
     if (!list) return;
     const next = Array.from(list).filter((f) =>
       hasAllowedExtension(f.name, allowed),
@@ -235,90 +214,104 @@ function DropZone({
   }
 
   return (
-    <div
+    <section
+      aria-label={title}
       onDragOver={(e: DragEvent) => {
         e.preventDefault();
         setDragging(true);
       }}
-      onDragLeave={() => setDragging(false)}
+      onDragLeave={(e: DragEvent) => {
+        // Moving onto a child also fires this; only leaving counts.
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        setDragging(false);
+      }}
       onDrop={(e: DragEvent) => {
         e.preventDefault();
         setDragging(false);
-        accept_(e.dataTransfer.files);
+        acceptFiles(e.dataTransfer.files);
       }}
       className={cn(
-        "flex flex-col items-center gap-2 rounded-sm border border-dashed border-rule px-6 py-8 text-center transition-colors",
-        needed && !files.length && "border-accent/50 bg-accent-wash",
-        files.length && "border-accent/40",
-        dragging && "border-accent/70 bg-accent/5",
+        "-mx-3 flex flex-col gap-2 rounded-lg p-3 transition-colors",
+        dragging && "bg-accent-wash",
       )}
     >
-      <div className="text-zinc-400">{icon}</div>
-      <p className="text-base font-medium text-zinc-200">{title}</p>
-      <p className={cn("text-xs text-zinc-500", needed && !files.length && "text-accent")}>
-        {needed && !files.length ? "Required to finish" : hint}
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-[17px] font-semibold tracking-[-0.015em]">{title}</h3>
+        <Button
+          type="button"
+          variant="plain"
+          disabled={busy}
+          onClick={() => inputRef.current?.click()}
+          className="-mr-2"
+        >
+          {files.length > 0 ? "Choose another file" : "Choose a file"}
+        </Button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept={accept}
+          multiple={multiple}
+          disabled={busy}
+          aria-label={`${title} file`}
+          className="hidden"
+          onChange={(e) => acceptFiles(e.target.files)}
+        />
+      </div>
+
+      {children}
 
       {busy ? (
-        <div className="mt-1 flex items-center gap-2 text-xs text-accent">
+        <p className="flex items-center gap-2 text-[13px] text-ink-muted">
           <Loader2 className="h-4 w-4 animate-spin" />
           Downloading…
-        </div>
+        </p>
+      ) : files.length > 0 ? (
+        <ul className="text-[13px] leading-5">
+          {files.map((f) => (
+            <li key={f.name} className="flex items-center gap-2">
+              <Check className="h-4 w-4 shrink-0 text-accent" />
+              <span className="truncate">{f.name}</span>
+            </li>
+          ))}
+        </ul>
       ) : (
-        files.length > 0 && (
-          <ul className="mt-1 w-full space-y-0.5 text-xs text-accent">
-            {files.map((f) => (
-              <li key={f.name} className="truncate">
-                {f.name}
-              </li>
-            ))}
-          </ul>
-        )
+        <p
+          className={cn(
+            "text-[13px] leading-5 text-ink-muted",
+            needed && "text-accent",
+          )}
+        >
+          {needed ? "Still needed. " : "Or drop a file here: "}
+          {hint}
+        </p>
       )}
-
-      <MotionButton
-        type="button"
-        variant="outline"
-        size="sm"
-        className="mt-2"
-        disabled={busy}
-        onClick={() => inputRef.current?.click()}
-        whileHover={busy ? undefined : { scale: 1.02 }}
-        whileTap={busy ? undefined : { scale: 0.98 }}
-      >
-        Browse…
-      </MotionButton>
-      <input
-        ref={inputRef}
-        type="file"
-        accept={accept}
-        multiple={multiple}
-        disabled={busy}
-        className="hidden"
-        onChange={(e) => accept_(e.target.files)}
-      />
-    </div>
+    </section>
   );
 }
 
+const RESULT_LIST =
+  "max-h-[188px] overflow-y-auto rounded-lg border border-rule";
+const RESULT_ROW =
+  "flex min-h-[60px] w-full items-center gap-3.5 border-b border-rule px-3.5 py-2 text-left last:border-b-0 hover:bg-fill/60 focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-accent";
+
 function SearchSkeletonRows({ count = 3 }: { count?: number }) {
   return (
-    <div className="space-y-2" aria-hidden="true">
+    <div className={RESULT_LIST} aria-hidden="true">
       {Array.from({ length: count }).map((_, index) => (
         <motion.div
           key={index}
-          className="rounded-sm border border-rule bg-paper p-2"
+          className="px-3.5 py-3"
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.18, ease: "easeOut", delay: index * 0.04 }}
         >
           <motion.div
-            className="h-3.5 w-3/4 bg-ink/10"
+            className="h-3.5 w-3/4 rounded-full bg-fill"
             animate={{ opacity: [0.35, 0.8, 0.35] }}
             transition={{ duration: 1.05, repeat: Infinity, ease: "easeInOut" }}
           />
           <motion.div
-            className="mt-2 h-2.5 w-1/2 bg-ink/10"
+            className="mt-2 h-2.5 w-1/2 rounded-full bg-fill"
             animate={{ opacity: [0.25, 0.65, 0.25] }}
             transition={{
               duration: 1.05,
@@ -333,6 +326,93 @@ function SearchSkeletonRows({ count = 3 }: { count?: number }) {
   );
 }
 
+function SearchField({
+  label,
+  placeholder,
+  value,
+  onChange,
+  onSubmit,
+  loading,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  loading: boolean;
+}) {
+  return (
+    <div className="flex gap-2">
+      <div className="relative min-w-0 flex-1">
+        <Search
+          aria-hidden
+          className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink-muted"
+        />
+        <Input
+          aria-label={label}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") onSubmit();
+          }}
+          className="pl-[42px]"
+          placeholder={placeholder}
+        />
+      </div>
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={onSubmit}
+        disabled={loading || !value.trim()}
+      >
+        {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+        Search
+      </Button>
+    </div>
+  );
+}
+
+function ResultText({
+  title,
+  detail,
+  selected,
+}: {
+  title: string;
+  detail: string;
+  selected?: boolean;
+}) {
+  return (
+    <span className="min-w-0 flex-1">
+      <span
+        className={cn(
+          "block truncate text-[15px] leading-5",
+          selected && "font-semibold",
+        )}
+      >
+        {title}
+      </span>
+      <span className="block truncate text-[13px] leading-[18px] text-ink-muted">
+        {detail}
+      </span>
+    </span>
+  );
+}
+
+function SourceLink({ href, label }: { href: string; label: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={label}
+      title={label}
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-fill hover:text-ink focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-accent"
+    >
+      <ExternalLink className="h-[18px] w-[18px]" strokeWidth={1.75} />
+    </a>
+  );
+}
+
 function GeneratingState() {
   return (
     <motion.div
@@ -343,11 +423,11 @@ function GeneratingState() {
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.2, ease: "easeOut" }}
     >
-      <div className="flex h-14 w-14 items-end justify-center gap-1 border border-rule bg-paper px-3 py-3">
+      <div className="flex h-14 items-end justify-center gap-1.5">
         {[0, 1, 2, 3].map((i) => (
           <motion.span
             key={i}
-            className="w-1.5 bg-accent"
+            className="w-1.5 rounded-full bg-accent"
             animate={{ height: ["35%", "100%", "45%"] }}
             transition={{
               duration: 0.72,
@@ -359,19 +439,12 @@ function GeneratingState() {
         ))}
       </div>
       <div className="space-y-1">
-        <p className="font-display text-2xl font-bold text-ink">
-          Generating tab…
+        <p className="text-2xl font-bold tracking-[-0.026em]">
+          Adding your song…
         </p>
-        <p className="font-display text-sm italic text-ink-muted">
-          Saving the chart and preparing synced playback.
+        <p className="text-[15px] text-ink-muted">
+          Saving the tab and lining it up with the recording.
         </p>
-      </div>
-      <div className="h-1 w-64 overflow-hidden bg-track">
-        <motion.div
-          className="h-full w-1/2 bg-accent"
-          animate={{ x: ["-100%", "220%"] }}
-          transition={{ duration: 1, repeat: Infinity, ease: "easeInOut" }}
-        />
       </div>
     </motion.div>
   );
@@ -388,7 +461,7 @@ function SuccessState() {
       transition={{ duration: 0.2, ease: "easeOut" }}
     >
       <motion.div
-        className="grid h-16 w-16 place-items-center border border-accent bg-accent-wash text-accent"
+        className="grid h-16 w-16 place-items-center rounded-full bg-ink text-paper"
         initial={{ scale: 0.88 }}
         animate={{ scale: 1 }}
         transition={{ type: "spring", stiffness: 360, damping: 22 }}
@@ -411,8 +484,8 @@ function SuccessState() {
         </motion.svg>
       </motion.div>
       <div className="space-y-1">
-        <p className="font-display text-2xl font-bold text-ink">Ready</p>
-        <p className="font-display text-sm italic text-ink-muted">
+        <p className="text-2xl font-bold tracking-[-0.026em]">Ready</p>
+        <p className="text-[15px] text-ink-muted">
           Opening the player.
         </p>
       </div>
@@ -454,14 +527,6 @@ export function ImportSongDialog() {
 
   const ready =
     tabFiles.length > 0 && audioFiles.length > 0 && !tabDownloading;
-  const missing = [
-    tabDownloading
-      ? "the Songsterr tab to finish downloading"
-      : tabFiles.length === 0
-        ? "a Guitar Pro tab file"
-        : null,
-    audioFiles.length === 0 ? "an audio file" : null,
-  ].filter((item): item is string => item !== null);
   const songsterrTrack: SongsterrTrack | null =
     songsterrSong?.tracks.find((track) => track.index === songsterrTrackIndex) ??
     null;
@@ -838,10 +903,10 @@ export function ImportSongDialog() {
       }}
     >
       <DialogTrigger asChild>
-        <MotionButton whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-          <FileMusic className="h-4 w-4" />
+        <Button>
+          <Plus className="h-[18px] w-[18px]" />
           Import song
-        </MotionButton>
+        </Button>
       </DialogTrigger>
 
       <AnimatePresence>
@@ -849,7 +914,7 @@ export function ImportSongDialog() {
           <DialogPortal forceMount>
             <DialogPrimitive.Overlay asChild forceMount>
               <motion.div
-                className="fixed inset-0 z-50 bg-ink/60"
+                className="fixed inset-0 z-50 bg-black/35"
                 variants={overlayVariants}
                 initial="hidden"
                 animate="show"
@@ -860,7 +925,7 @@ export function ImportSongDialog() {
             <DialogPrimitive.Content asChild forceMount>
               <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4 focus:outline-none">
                 <motion.div
-                  className="pointer-events-auto grid max-h-[88vh] w-full max-w-3xl gap-5 overflow-y-auto rounded-sm border border-rule-strong bg-paper-raised p-8"
+                  className="pointer-events-auto relative max-h-[92dvh] w-full max-w-[600px] overflow-y-auto rounded-xl bg-paper-raised shadow-float"
                   variants={modalVariants}
                   initial="hidden"
                   animate="show"
@@ -869,7 +934,7 @@ export function ImportSongDialog() {
                 >
                 {stage === "compose" && (
                   <DialogPrimitive.Close
-                    className="absolute right-5 top-5 rounded-sm p-1 text-ink-faint transition-colors hover:text-ink focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="absolute right-5 top-5 z-10 grid h-11 w-11 place-items-center rounded-full bg-fill text-ink hover:bg-track focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent"
                     aria-label="Close"
                   >
                     <X className="h-4 w-4" />
@@ -885,108 +950,44 @@ export function ImportSongDialog() {
                     <motion.div
                       key="compose"
                       layout
-                      className="grid gap-5"
+                      className="grid gap-4 p-6 sm:p-8"
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -8 }}
                       transition={{ duration: 0.18, ease: "easeOut" }}
                     >
                       <DialogHeader>
-                        <DialogTitle>Add a new song</DialogTitle>
+                        <DialogTitle>Add a song</DialogTitle>
                       </DialogHeader>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <DropZone
-            title="Drop tab file"
-            hint="Guitar Pro 1-8, PowerTab"
-            icon={<FileMusic className="h-6 w-6" />}
-            accept={TAB_EXTENSIONS.join(",")}
-            allowed={TAB_EXTENSIONS}
-            files={tabFiles}
-            onFiles={(files) => {
-              songsterrDownloadIdRef.current = null;
-              setTabDownloading(false);
-              setTabError(null);
-              setTabPartIds([]);
-              setTabFiles(files);
-            }}
-            busy={tabDownloading}
-            needed={
-              tabFiles.length === 0 &&
-              !tabDownloading &&
-              (audioFiles.length > 0 || Boolean(songsterrSong))
-            }
+        <SourceSection
+          title="Tab"
+          hint="Guitar Pro 1–8 or PowerTab"
+          accept={TAB_EXTENSIONS.join(",")}
+          allowed={TAB_EXTENSIONS}
+          files={tabFiles}
+          onFiles={(files) => {
+            songsterrDownloadIdRef.current = null;
+            setTabDownloading(false);
+            setTabError(null);
+            setTabPartIds([]);
+            setTabFiles(files);
+          }}
+          busy={tabDownloading}
+          needed={
+            tabFiles.length === 0 &&
+            !tabDownloading &&
+            (audioFiles.length > 0 || Boolean(songsterrSong))
+          }
+        >
+          <SearchField
+            label="Search Songsterr"
+            placeholder="Songsterr song or link"
+            value={songsterrQuery}
+            onChange={setSongsterrQuery}
+            onSubmit={() => void handleSongsterrLookup()}
+            loading={songsterrLoading}
           />
-          <DropZone
-            title="Drop audio file(s)"
-            hint="mp3, m4a, flac, wav"
-            icon={<AudioLines className="h-6 w-6" />}
-            accept={AUDIO_EXTENSIONS.join(",")}
-            allowed={AUDIO_EXTENSIONS}
-            multiple
-            files={audioFiles}
-            onFiles={setAudioFiles}
-          />
-        </div>
-
-        <div className="flex flex-col gap-3 rounded-sm border border-rule bg-paper-raised p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <Guitar className="h-4 w-4 shrink-0 text-emerald-400" />
-              <p className="truncate text-sm font-medium text-zinc-200">
-                Search Songsterr
-              </p>
-            </div>
-            {songsterrSong && (
-              <a
-                href={songsterrSong.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex shrink-0 items-center gap-1 text-xs text-accent hover:text-accent-muted"
-              >
-                Open
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-              <Input
-                value={songsterrQuery}
-                onChange={(e) => setSongsterrQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void handleSongsterrLookup();
-                }}
-                placeholder="Paste a Songsterr link, or search song / artist"
-                className="pl-9"
-              />
-            </div>
-            <MotionButton
-              type="button"
-              variant="outline"
-              onClick={() => void handleSongsterrLookup()}
-              disabled={songsterrLoading || !songsterrQuery.trim()}
-              whileHover={
-                songsterrLoading || !songsterrQuery.trim()
-                  ? undefined
-                  : { scale: 1.02 }
-              }
-              whileTap={
-                songsterrLoading || !songsterrQuery.trim()
-                  ? undefined
-                  : { scale: 0.98 }
-              }
-            >
-              {songsterrLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Search className="h-4 w-4" />
-              )}
-              Look up
-            </MotionButton>
-          </div>
 
           {songsterrError && (
             <p className="text-sm text-accent" role="alert">
@@ -994,78 +995,56 @@ export function ImportSongDialog() {
             </p>
           )}
 
-          <AnimatePresence mode="wait">
-            {songsterrLoading && songsterrResults.length === 0 && (
-              <motion.div
-                key="songsterr-loading"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.16 }}
-              >
-                <SearchSkeletonRows />
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {songsterrLoading && songsterrResults.length === 0 && (
+            <SearchSkeletonRows />
+          )}
 
           {songsterrResults.length > 0 && (
-            <motion.div
-              className="max-h-56 space-y-2 overflow-y-auto pr-1"
-              variants={listVariants}
-              initial="hidden"
-              animate="show"
-            >
+            <div className={RESULT_LIST}>
               {songsterrResults.map((result) => {
                 const bass = result.tracks.find((t) => t.family === "bass");
                 return (
-                  <motion.button
+                  <button
                     key={result.songId}
                     type="button"
                     onClick={() => void handleSongsterrPick(result)}
-                    variants={rowVariants}
-                    whileHover={{ scale: 1.01, borderColor: "rgb(var(--accent))" }}
-                    whileTap={{ scale: 0.99 }}
-                    transition={{ duration: 0.18, ease: "easeOut" }}
-                    className="w-full rounded-sm border border-rule bg-paper p-2 text-left transition-colors hover:border-accent"
+                    className={RESULT_ROW}
                   >
-                    <p className="truncate text-sm font-medium text-zinc-100">
-                      {result.title}
-                    </p>
-                    <p className="truncate text-xs text-zinc-400">
-                      {result.artist}
-                      {bass ? ` · bass ${tuningLabel(bass.tuning) ?? ""}` : ""}
-                    </p>
-                  </motion.button>
+                    <ResultText
+                      title={result.title}
+                      detail={`${result.artist}${
+                        bass ? ` · Bass ${tuningLabel(bass.tuning) ?? ""}` : ""
+                      }`}
+                    />
+                  </button>
                 );
               })}
-            </motion.div>
+            </div>
           )}
 
           {songsterrSong && (
-            <div className="flex flex-col gap-2 rounded-sm border border-rule bg-paper p-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-zinc-100">
-                  {songsterrSong.title}
-                </p>
-                <p className="truncate text-xs text-zinc-400">
-                  {songsterrSong.artist}
-                  {songsterrSong.revisionId
-                    ? ` · revision ${songsterrSong.revisionId}`
-                    : ""}
-                </p>
+            <div className="rounded-lg border border-rule">
+              <div className="flex min-h-[60px] items-center gap-3.5 px-3.5 py-2">
+                <ResultText
+                  selected
+                  title={songsterrSong.title}
+                  detail={songsterrSong.artist}
+                />
+                <SourceLink href={songsterrSong.url} label="Open on Songsterr" />
               </div>
 
               {songsterrSong.tracks.length > 0 && (
-                <label className="flex flex-col gap-1 text-xs text-zinc-400">
-                  Track
+                <label className="flex min-h-[52px] items-center justify-between gap-4 border-t border-rule px-3.5 text-[15px]">
+                  Part
                   <Select
-                    className="h-9 w-full"
+                    variant="plain"
                     value={songsterrTrackIndex ?? ""}
                     onChange={(e) =>
                       setSongsterrTrackIndex(
                         e.target.value === "" ? null : Number(e.target.value),
                       )
                     }
+                    className="max-w-[75%]"
                   >
                     {songsterrSong.tracks.map((track) => (
                       <option key={track.index} value={track.index}>
@@ -1079,109 +1058,55 @@ export function ImportSongDialog() {
               )}
 
               {songsterrTrack && (
-                <p className="text-xs text-zinc-400">
+                <p className="border-t border-rule px-3.5 py-2.5 text-[13px] text-ink-muted">
                   {tuningLabel(songsterrTrack.tuning) ?? "No tuning"}
                   {songsterrTrack.difficulty
-                    ? ` · difficulty ${songsterrTrack.difficulty}/5`
+                    ? ` · Difficulty ${songsterrTrack.difficulty} of 5`
                     : ""}
                 </p>
               )}
 
-              {tabDownloading && (
-                <p className="flex items-center gap-2 text-xs text-accent">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Downloading Guitar Pro tab…
-                </p>
-              )}
-
               {tabError && (
-                <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-3 border-t border-rule px-3.5 py-2">
                   <p className="text-sm text-accent" role="alert">
                     {tabError}
                   </p>
-                  <MotionButton
+                  <Button
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     size="sm"
                     onClick={() => void downloadSongsterrTab(songsterrSong)}
                     disabled={tabDownloading}
-                    whileHover={tabDownloading ? undefined : { scale: 1.02 }}
-                    whileTap={tabDownloading ? undefined : { scale: 0.98 }}
                   >
-                    Retry download
-                  </MotionButton>
+                    Try again
+                  </Button>
                 </div>
-              )}
-
-              {!tabDownloading && !tabError && tabPartIds.length > 0 && (
-                <p className="flex items-center gap-1.5 text-xs text-zinc-400">
-                  <Check className="h-3.5 w-3.5 text-accent" />
-                  Tab downloaded. You can still drop a different Guitar Pro file
-                  above.
-                </p>
               )}
             </div>
           )}
-        </div>
+        </SourceSection>
 
-        <div className="flex flex-col gap-3 rounded-sm border border-rule bg-paper-raised p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <Youtube className="h-4 w-4 shrink-0 text-accent" />
-              <p className="truncate text-sm font-medium text-zinc-200">
-                Search YouTube
-              </p>
-            </div>
-            {selectedYoutube && (
-              <a
-                href={selectedYoutube.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex shrink-0 items-center gap-1 text-xs text-accent hover:text-accent-muted"
-              >
-                Open
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-              <Input
-                value={youtubeQuery}
-                onChange={(e) => setYoutubeQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void handleYoutubeSearch();
-                }}
-                placeholder="Song or artist"
-                className="pl-9"
-              />
-            </div>
-            <MotionButton
-              type="button"
-              variant="outline"
-              onClick={() => void handleYoutubeSearch()}
-              disabled={youtubeSearching || !youtubeQuery.trim()}
-              whileHover={
-                youtubeSearching || !youtubeQuery.trim()
-                  ? undefined
-                  : { scale: 1.02 }
-              }
-              whileTap={
-                youtubeSearching || !youtubeQuery.trim()
-                  ? undefined
-                  : { scale: 0.98 }
-              }
-            >
-              {youtubeSearching ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Search className="h-4 w-4" />
-              )}
-              Search
-            </MotionButton>
-          </div>
+        <SourceSection
+          title="Recording"
+          hint="MP3, M4A, FLAC or WAV"
+          accept={AUDIO_EXTENSIONS.join(",")}
+          allowed={AUDIO_EXTENSIONS}
+          multiple
+          files={audioFiles}
+          onFiles={setAudioFiles}
+          busy={Boolean(youtubeDownloadingId)}
+          needed={
+            audioFiles.length === 0 && !youtubeDownloadingId && tabFiles.length > 0
+          }
+        >
+          <SearchField
+            label="Search YouTube"
+            placeholder="YouTube song or artist"
+            value={youtubeQuery}
+            onChange={setYoutubeQuery}
+            onSubmit={() => void handleYoutubeSearch()}
+            loading={youtubeSearching}
+          />
 
           {youtubeError && (
             <p className="text-sm text-accent" role="alert">
@@ -1189,97 +1114,64 @@ export function ImportSongDialog() {
             </p>
           )}
 
-          <AnimatePresence mode="wait">
-            {youtubeSearching && youtubeResults.length === 0 && (
-              <motion.div
-                key="youtube-loading"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.16 }}
-              >
-                <SearchSkeletonRows />
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {youtubeSearching && youtubeResults.length === 0 && (
+            <SearchSkeletonRows />
+          )}
 
           {youtubeResults.length > 0 && (
-            <motion.div
-              className="max-h-64 space-y-2 overflow-y-auto pr-1"
-              variants={listVariants}
-              initial="hidden"
-              animate="show"
-            >
+            <div className={RESULT_LIST}>
               {youtubeResults.map((result) => {
                 const selected = selectedYoutube?.videoId === result.videoId;
+                const detail = [
+                  decodeHtmlEntities(result.channelTitle),
+                  result.durationSec ? formatDuration(result.durationSec) : null,
+                  formatPublishedDate(result.publishedAt),
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
                 return (
-                  <motion.button
+                  <button
                     key={result.videoId}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => void handleYoutubeSelect(result)}
-                    layoutId={`import-youtube-${result.videoId}`}
-                    variants={rowVariants}
-                    animate={{
-                      scale: selected ? 1.015 : 1,
-                      borderColor: selected
-                        ? "rgb(var(--accent) / 0.6)"
-                        : "rgb(var(--rule))",
-                    }}
-                    whileHover={{ scale: selected ? 1.015 : 1.01 }}
-                    whileTap={{ scale: 0.99 }}
-                    transition={{ duration: 0.18, ease: "easeOut" }}
-                    className={cn(
-                      "grid w-full grid-cols-[72px_minmax(0,1fr)_24px] items-center gap-3 rounded-sm border border-rule bg-paper p-2 text-left transition-colors hover:border-accent",
-                      selected && "border-accent/60 bg-accent/10",
-                    )}
+                    className={RESULT_ROW}
                   >
-                    <div className="h-10 overflow-hidden rounded bg-black/30">
-                      {result.thumbnailUrl ? (
+                    <span className="h-10 w-[71px] shrink-0 overflow-hidden rounded-[8px] bg-fill">
+                      {result.thumbnailUrl && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={result.thumbnailUrl}
                           alt=""
                           className="h-full w-full object-cover"
                         />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center">
-                          <Youtube className="h-4 w-4 text-zinc-500" />
-                        </div>
                       )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-zinc-100">
-                        {decodeHtmlEntities(result.title)}
-                      </p>
-                      <p className="truncate text-xs text-zinc-400">
-                        {decodeHtmlEntities(result.channelTitle)}
-                        {result.durationSec
-                          ? ` · ${formatDuration(result.durationSec)}`
-                          : ""}
-                        {formatPublishedDate(result.publishedAt)
-                          ? ` · ${formatPublishedDate(result.publishedAt)}`
-                          : ""}
-                      </p>
-                    </div>
+                    </span>
+                    <ResultText
+                      selected={selected}
+                      title={decodeHtmlEntities(result.title)}
+                      detail={detail}
+                    />
                     {youtubeDownloadingId === result.videoId ? (
-                      <Loader2 className="h-4 w-4 animate-spin text-accent" />
+                      <Loader2 className="h-5 w-5 shrink-0 animate-spin text-ink-muted" />
                     ) : (
-                      selected && <Check className="h-4 w-4 text-accent" />
+                      selected && (
+                        <Check className="h-5 w-5 shrink-0 text-accent" />
+                      )
                     )}
-                  </motion.button>
+                  </button>
                 );
               })}
-            </motion.div>
+            </div>
           )}
 
-          {selectedYoutube && !audioFiles.length && (
-            <p className="text-xs leading-5 text-zinc-400">
-              {youtubeDownloadingId
-                ? "Downloading audio for playback and sync..."
-                : "Audio could not be downloaded. Add a local audio file or choose a different result."}
+          {selectedYoutube && !audioFiles.length && !youtubeDownloadingId && (
+            <p className="text-sm leading-5 text-accent">
+              That audio could not be downloaded. Pick another result or choose a
+              file.
             </p>
           )}
-        </div>
+        </SourceSection>
 
         {error && (
           <p className="text-sm text-accent" role="alert">
@@ -1287,31 +1179,14 @@ export function ImportSongDialog() {
           </p>
         )}
 
-        {!ready && (
-          <p className="text-xs text-zinc-400">
-            Still needed: {missing.join(" and ")}.
-          </p>
-        )}
-
                       <DialogFooter>
                         <DialogClose asChild>
-                          <MotionButton
-                            variant="ghost"
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
-                          >
-                            Cancel
-                          </MotionButton>
+                          <Button variant="secondary">Cancel</Button>
                         </DialogClose>
-                        <MotionButton
-                          onClick={handleFinish}
-                          disabled={!ready || busy}
-                          whileHover={!ready || busy ? undefined : { scale: 1.02 }}
-                          whileTap={!ready || busy ? undefined : { scale: 0.98 }}
-                        >
+                        <Button onClick={handleFinish} disabled={!ready || busy}>
                           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                          Finish
-                        </MotionButton>
+                          Add song
+                        </Button>
                       </DialogFooter>
                     </motion.div>
                   )}

@@ -1,13 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LogIn, LogOut, User as UserIcon } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/Button";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import { cn } from "@/lib/cn";
 
-export function AuthButton({ compact = false }: { compact?: boolean }) {
+export function AuthButton() {
   const [user, setUser] = useState<User | null>(null);
   const [busy, setBusy] = useState(false);
   const configured = isSupabaseConfigured();
@@ -60,44 +58,30 @@ export function AuthButton({ compact = false }: { compact?: boolean }) {
     return (
       <Button
         type="button"
-        variant="outline"
-        size={compact ? "icon" : "sm"}
+        variant="ghost"
         onClick={signIn}
         disabled={busy}
         aria-label="Sign in with Google"
+        className="px-3 font-normal"
       >
-        <LogIn className="h-4 w-4" />
-        {!compact && "Sign in"}
+        Sign in
       </Button>
     );
   }
 
   return (
-    <div
-      className={cn(
-        "flex min-w-0 items-center gap-2",
-        // The signed-in row closes the rail on a strong rule, the way the nav
-        // list opens on one.
-        !compact && "border-t border-rule-strong pt-3",
-      )}
-    >
-      {!compact && (
-        <span className="inline-flex min-w-0 items-center gap-2 font-mono text-xs text-ink-muted">
-          <UserIcon className="h-3.5 w-3.5 shrink-0 text-ink-faint" />
-          <span className="truncate">{user.email}</span>
-        </span>
-      )}
+    <div className="flex min-w-0 items-center gap-1">
+      <span className="hidden max-w-[240px] truncate px-2 text-sm text-ink-muted md:block">
+        {user.email}
+      </span>
       <Button
         type="button"
         variant="ghost"
-        size={compact ? "icon" : "sm"}
         onClick={signOut}
         disabled={busy}
-        aria-label="Sign out"
-        className="text-ink-faint hover:text-ink"
+        className="px-3 font-normal"
       >
-        <LogOut className="h-3.5 w-3.5" />
-        {!compact && "Sign out"}
+        Sign out
       </Button>
     </div>
   );
