@@ -35,6 +35,23 @@ export function projectMediaTime(
   return anchor.mediaTime + elapsed * anchor.rate;
 }
 
+/**
+ * Pure: recording position at an arbitrary `AudioContext` time, for stamping
+ * events (a detected pluck) that happened a moment ago. Unlike
+ * {@link projectMediaTime} this may look slightly *before* the anchor, so a note
+ * struck just ahead of the first beat after a count-in still maps to a real
+ * position instead of being clamped to the anchor.
+ */
+export function mediaTimeAtCtx(
+  anchor: Anchor,
+  ctxTime: number,
+  maxLookbackSec = 0.2,
+): number {
+  if (!anchor.running) return anchor.mediaTime;
+  const elapsed = Math.max(-maxLookbackSec, ctxTime - anchor.ctxTime);
+  return anchor.mediaTime + elapsed * anchor.rate;
+}
+
 export class AudioClock {
   private ctx: AudioContext;
   private el: HTMLAudioElement;
@@ -98,6 +115,19 @@ export class AudioClock {
     // move backward between resyncs.
     const cap = this.el.currentTime + 0.05 * this.anchor.rate + 0.25;
     return Math.max(this.anchor.mediaTime, Math.min(projected, cap));
+  }
+
+  /**
+   * Recording position at a given `AudioContext.currentTime`, which may be a
+   * little in the past (e.g. when a pluck was heard). See {@link mediaTimeAtCtx}.
+   */
+  mediaTimeAt(ctxTime: number): number {
+    return mediaTimeAtCtx(this.anchor, ctxTime);
+  }
+
+  /** `AudioContext` the clock reads, so callers can stamp events on the same clock. */
+  get currentCtxTime(): number {
+    return this.ctx.currentTime;
   }
 
   /** Score time right now, via the mapping. Monotone as long as `map` is. */

@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_PLAY_ALONG_SETTINGS,
+  loadPlayAlongSettings,
+  sanitizePlayAlongSettings,
+  savePlayAlongSettings,
+} from "./playAlongSettings";
+import { computeCalibration } from "./latencyCalibration";
+
+function memory(initial?: string) {
+  let v = initial ?? null;
+  return {
+    getItem: () => v,
+    setItem: (_k: string, s: string) => {
+      v = s;
+    },
+  };
+}
+
+describe("play along settings", () => {
+  it("defaults to relaxed stopping", () => {
+    expect(DEFAULT_PLAY_ALONG_SETTINGS.stopMode).toBe("relaxed");
+  });
+
+  it("replaces junk with defaults", () => {
+    const s = sanitizePlayAlongSettings({ channel: "middle", stopMode: "brutal" } as never);
+    expect(s).toEqual(DEFAULT_PLAY_ALONG_SETTINGS);
+  });
+
+  it("keeps good values and clamps latency", () => {
+    const s = sanitizePlayAlongSettings({
+      deviceId: "abc",
+      channel: "left",
+      stopMode: "strict",
+      latencyMs: { abc: 23.4, bad: Number.NaN, huge: 9000 },
+    });
+    expect(s).toEqual({
+      deviceId: "abc",
+      channel: "left",
+      stopMode: "strict",
+      latencyMs: { abc: 23, huge: 500 },
+    });
+  });
+
+  it("round-trips through storage and survives corrupt data", () => {
+    const store = memory();
+    savePlayAlongSettings({ ...DEFAULT_PLAY_ALONG_SETTINGS, stopMode: "normal" }, store);
+    expect(loadPlayAlongSettings(store).stopMode).toBe("normal");
+    expect(loadPlayAlongSettings(memory("{nope"))).toEqual(DEFAULT_PLAY_ALONG_SETTINGS);
+    expect(loadPlayAlongSettings(null)).toEqual(DEFAULT_PLAY_ALONG_SETTINGS);
+  });
+});
+
+describe("computeCalibration", () => {
+  const clicks = Array.from({ length: 12 }, (_, i) => 10 + i * 0.6);
+
+  it("finds a steady delay", () => {
+    const plucks = clicks.map((c, i) => c + 0.085 + (i % 3 === 0 ? 0.004 : -0.003));
+    const r = computeCalibration(clicks, plucks);
+    expect(r.ok).toBe(true);
+    expect(r.offsetMs).toBeGreaterThanOrEqual(80);
+    expect(r.offsetMs).toBeLessThanOrEqual(90);
+  });
+
+  it("ignores stray plucks between clicks", () => {
+    const plucks = [...clicks.map((c) => c + 0.05), 10.28, 11.5];
+    const r = computeCalibration(clicks, plucks);
+    expect(r.ok).toBe(true);
+    expect(r.offsetMs).toBe(50);
+  });
+
+  it("asks for a retry when the player was not locked on", () => {
+    const plucks = clicks.map((c, i) => c + (i % 2 ? 0.2 : -0.12));
+    const r = computeCalibration(clicks, plucks);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe("scattered");
+  });
+
+  it("asks for a retry when too few plucks were heard", () => {
+    const r = computeCalibration(clicks, clicks.slice(0, 4));
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe("too-few");
+  });
+});

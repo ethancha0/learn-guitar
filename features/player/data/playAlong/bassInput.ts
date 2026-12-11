@@ -1,0 +1,228 @@
+"use client";
+
+/**
+ * Live bass input: `getUserMedia` on the chosen interface, an AudioWorklet that
+ * forwards samples with context timestamps, and the pluck detector on top.
+ *
+ * Echo cancellation, noise suppression and auto-gain are all switched off (they
+ * mangle a plucked string), and nothing is routed to the speakers.
+ */
+
+import { getAudioContext } from "@/features/player/data/audioEngine";
+import { PluckDetector, type PitchReading, type PluckEvent } from "./pluckDetector";
+import type { InputChannel } from "./playAlongSettings";
+
+export type InputErrorKind =
+  | "denied"
+  | "no-device"
+  | "busy"
+  | "insecure"
+  | "unsupported"
+  | "failed";
+
+export class InputError extends Error {
+  constructor(
+    readonly kind: InputErrorKind,
+    message: string,
+  ) {
+    super(message);
+    this.name = "InputError";
+  }
+}
+
+export interface InputDevice {
+  deviceId: string;
+  label: string;
+}
+
+export interface StartOptions {
+  deviceId: string;
+  channel: InputChannel;
+  /** Lowest note to find, Hz. Defaults to a low B. */
+  minFreq?: number;
+}
+
+const WORKLET_URL = "/worklets/bass-capture.js";
+const loadedContexts = new WeakSet<BaseAudioContext>();
+
+/** Plain-language message for an error from `getUserMedia`. */
+export function describeInputError(err: unknown): InputError {
+  if (err instanceof InputError) return err;
+  const name = (err as { name?: string } | null)?.name;
+  switch (name) {
+    case "NotAllowedError":
+    case "SecurityError":
+      return new InputError(
+        "denied",
+        "Your browser blocked the input. Allow this site to use the microphone, then look again.",
+      );
+    case "NotFoundError":
+    case "OverconstrainedError":
+      return new InputError(
+        "no-device",
+        "No audio input found. Plug in your interface and look again.",
+      );
+    case "NotReadableError":
+    case "AbortError":
+      return new InputError(
+        "busy",
+        "Another app is using that input. Close it and look again.",
+      );
+    default:
+      return new InputError("failed", "Could not open the audio input.");
+  }
+}
+
+/** Audio inputs, with real names once permission has been granted. */
+export async function listInputDevices(): Promise<InputDevice[]> {
+  if (!navigator.mediaDevices?.enumerateDevices) return [];
+  const all = await navigator.mediaDevices.enumerateDevices();
+  return all
+    .filter((d) => d.kind === "audioinput" && d.deviceId !== "")
+    .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Input ${i + 1}` }));
+}
+
+export class BassInput {
+  private stream: MediaStream | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
+  private node: AudioWorkletNode | null = null;
+  private sink: GainNode | null = null;
+  private detector: PluckDetector | null = null;
+  private readonly pluckListeners = new Set<(e: PluckEvent) => void>();
+  private ctx: AudioContext | null = null;
+  /** Browser's own estimate of input latency, seconds. */
+  private inputLatencySec = 0;
+
+  /** Peak level, 0..1. */
+  get level(): number {
+    return this.detector?.level ?? 0;
+  }
+
+  get reading(): PitchReading | null {
+    return this.detector?.reading ?? null;
+  }
+
+  get active(): boolean {
+    return this.stream !== null;
+  }
+
+  /** The device the stream actually opened, for matching settings to labels. */
+  get deviceId(): string {
+    return this.stream?.getAudioTracks()[0]?.getSettings().deviceId ?? "";
+  }
+
+  /**
+   * The browser's estimate of round-trip delay, seconds. Used until a
+   * calibration has been saved for the device.
+   */
+  get estimatedLatencySec(): number {
+    const ctx = this.ctx;
+    const out = ctx ? (ctx.outputLatency || ctx.baseLatency || 0) : 0;
+    return out + this.inputLatencySec;
+  }
+
+  onPluck(fn: (e: PluckEvent) => void): () => void {
+    this.pluckListeners.add(fn);
+    return () => this.pluckListeners.delete(fn);
+  }
+
+  async start(opts: StartOptions): Promise<void> {
+    await this.stop();
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      throw new InputError("insecure", "Audio input only works on a secure (https or localhost) page.");
+    }
+    const ctx = getAudioContext();
+    if (!ctx || !navigator.mediaDevices?.getUserMedia || !ctx.audioWorklet) {
+      throw new InputError("unsupported", "This browser cannot read an audio input.");
+    }
+    this.ctx = ctx;
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          ...(opts.deviceId ? { deviceId: { exact: opts.deviceId } } : {}),
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: { ideal: 2 },
+          latency: { ideal: 0 },
+        } as MediaTrackConstraints,
+      });
+    } catch (err) {
+      // A remembered device that has been unplugged: fall back to the default.
+      if (opts.deviceId && (err as { name?: string }).name === "OverconstrainedError") {
+        return this.start({ ...opts, deviceId: "" });
+      }
+      throw describeInputError(err);
+    }
+
+    try {
+      if (!loadedContexts.has(ctx)) {
+        await ctx.audioWorklet.addModule(WORKLET_URL);
+        loadedContexts.add(ctx);
+      }
+      await ctx.resume();
+    } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      throw new InputError("failed", "Could not start the audio input.");
+    }
+
+    this.stream = stream;
+    const track = stream.getAudioTracks()[0];
+    const latency = (track?.getSettings() as { latency?: number } | undefined)?.latency;
+    this.inputLatencySec = typeof latency === "number" && latency > 0 ? latency : 0.01;
+
+    this.detector = new PluckDetector({ sampleRate: ctx.sampleRate, minFreq: opts.minFreq ?? 30 });
+    this.source = ctx.createMediaStreamSource(stream);
+    this.node = new AudioWorkletNode(ctx, "bass-capture", {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+    });
+    this.setChannel(opts.channel);
+    this.node.port.onmessage = (e: MessageEvent<{ time: number; samples: Float32Array }>) => {
+      const events = this.detector?.process(e.data.samples, e.data.time) ?? [];
+      for (const ev of events) for (const fn of this.pluckListeners) fn(ev);
+    };
+    // The worklet is only pulled while connected to a destination; a silent
+    // gain keeps it running without playing the signal.
+    this.sink = ctx.createGain();
+    this.sink.gain.value = 0;
+    this.source.connect(this.node).connect(this.sink).connect(ctx.destination);
+
+    track?.addEventListener("ended", () => {
+      void this.stop();
+      this.endedListeners.forEach((fn) => fn());
+    });
+  }
+
+  private readonly endedListeners = new Set<() => void>();
+
+  /** Called when the interface is unplugged or the stream otherwise dies. */
+  onEnded(fn: () => void): () => void {
+    this.endedListeners.add(fn);
+    return () => this.endedListeners.delete(fn);
+  }
+
+  setChannel(channel: InputChannel): void {
+    this.node?.port.postMessage({ channel: channel === "left" ? 0 : channel === "right" ? 1 : -1 });
+  }
+
+  async stop(): Promise<void> {
+    try {
+      this.source?.disconnect();
+      this.node?.disconnect();
+      this.sink?.disconnect();
+      if (this.node) this.node.port.onmessage = null;
+    } catch {
+      /* already torn down */
+    }
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    this.source = null;
+    this.node = null;
+    this.sink = null;
+    this.detector = null;
+  }
+}

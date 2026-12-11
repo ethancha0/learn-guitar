@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
+  AudioWaveform,
   Music,
   Printer,
   SkipBack,
@@ -96,6 +97,12 @@ import {
 } from "@/features/player/data/audioEngine";
 import { playCountIn } from "@/features/player/data/clickTrack";
 import { Mixer, type MixerTrack } from "./Mixer";
+import { PlayAlongOverlay } from "./playAlong/PlayAlongOverlay";
+import { PlayAlongSetupDialog } from "./playAlong/PlayAlongSetupDialog";
+import { PlayAlongStrip } from "./playAlong/PlayAlongStrip";
+import { ResultsSheet } from "./playAlong/ResultsSheet";
+import { StopSheet } from "./playAlong/StopSheet";
+import { usePlayAlong } from "@/features/player/data/playAlong/usePlayAlong";
 import { LoopControl } from "./LoopControl";
 import { SpeedStepper } from "./SpeedStepper";
 import { SyncDiagnostics } from "./SyncDiagnostics";
@@ -530,6 +537,8 @@ export function AlphaTabPlayer({
             // Render the whole sheet up front; the lazy viewport-based renderer
             // draws nothing inside this fixed-height scroll container.
             enableLazyLoading: false,
+            // Where each fret number sits, so play-along marks can sit on them.
+            includeNoteBounds: true,
           },
           display: {
             staveProfile: getTabOnly()
@@ -1483,6 +1492,52 @@ export function AlphaTabPlayer({
     });
   }, []);
 
+  // --- play along ---------------------------------------------------------
+  const [playAlongOn, setPlayAlongOn] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const pa = usePlayAlong({
+    enabled: playAlongOn,
+    prepare: setupOpen,
+    tabData,
+    selectedTrack,
+    syncMap,
+    audioRef: backingAudioRef,
+    hasBacking,
+    speed,
+    looping,
+    pausePlayback: () => apiRef.current?.pause(),
+    resumePlayback: () => apiRef.current?.play(),
+    setSpeedPercent: (p) => changeSpeed(percentToSpeed(p)),
+    seekToBar: (bar) => {
+      const r = barTicks.find((b) => b.barNumber === bar);
+      if (r && apiRef.current) apiRef.current.tickPosition = r.startTick;
+    },
+    loopBars: (from, to) => {
+      applyLoopRange({ startBar: from, endBar: to });
+      setLooping(true);
+      if (apiRef.current) apiRef.current.isLooping = true;
+    },
+    showTrack: (index) => selectTrack(index),
+  });
+  // Release the input once play along is off and the setup is closed.
+  useEffect(() => {
+    if (!playAlongOn && !setupOpen && pa.inputStatus === "live") void pa.closeInput();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playAlongOn, setupOpen, pa.inputStatus]);
+  const tuningMidi = useMemo(() => {
+    const staff = apiRef.current?.score?.tracks?.[selectedTrack]?.staves?.[0];
+    const t: number[] = staff?.tuning ?? [];
+    return t.length ? [...t].reverse() : [28, 33, 38, 43];
+    // The score model is stable once rendered; the track picks the tuning.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTrack, tuning]);
+
+  function togglePlayAlong() {
+    unlockAudio();
+    if (playAlongOn) setPlayAlongOn(false);
+    else setSetupOpen(true);
+  }
+
   function selectTrack(index: number) {
     setSelectedTrack(index);
     setPreferredTrackIndex(songId, index);
@@ -1748,22 +1803,48 @@ export function AlphaTabPlayer({
               </>
             }
           />
+          {playAlongOn && (
+            <div className="px-2 md:px-5">
+              <PlayAlongStrip
+                input={pa.input}
+                status={pa.inputStatus}
+                lastResult={pa.lastResult}
+                stats={pa.stats}
+                passNote={pa.passNote}
+                wrongTrack={pa.bassTrack !== null && pa.bassTrack !== selectedTrack}
+                onOpenSetup={() => setSetupOpen(true)}
+                onShowBass={() => pa.bassTrack !== null && selectTrack(pa.bassTrack)}
+              />
+            </div>
+          )}
         </div>
 
         <div className="relative min-h-0 flex-1">
           {/* Isolated so alphaTab's cursors (z-index 1000) stay under our controls. */}
           <div
             ref={viewportRef}
-            className="isolate absolute inset-0 overflow-auto overscroll-contain pb-48 pt-[calc(env(safe-area-inset-top)+76px)] md:pb-36"
+            className={cn(
+              "isolate absolute inset-0 overflow-auto overscroll-contain pb-48 pt-[calc(env(safe-area-inset-top)+76px)] md:pb-36",
+              playAlongOn && "pt-[calc(env(safe-area-inset-top)+148px)]",
+            )}
             style={{ backgroundColor: scoreColors.sheetColor }}
           >
             {/* The padding sits outside the host: alphaTab sizes the sheet to
                 the host's full width, padding included. */}
             <div className="mx-auto max-w-[1288px] p-1 md:px-6 md:py-3">
-              <div
-                ref={hostRef}
-                className={cn("alphatab-host", overlayVisible && "invisible")}
-              />
+              <div className="relative">
+                <div
+                  ref={hostRef}
+                  className={cn("alphatab-host", overlayVisible && "invisible")}
+                />
+                {playAlongOn && (
+                  <PlayAlongOverlay
+                    apiRef={apiRef}
+                    marks={pa.marks}
+                    layoutKey={`${selectedTrack}:${tabOnly}:${status}`}
+                  />
+                )}
+              </div>
             </div>
           </div>
           {overlayVisible && (
@@ -1866,6 +1947,18 @@ export function AlphaTabPlayer({
               </Button>
               <Button
                 variant="ghost"
+                aria-label="Play along with your bass"
+                title="Play along"
+                aria-pressed={playAlongOn}
+                disabled={controlsDisabled}
+                className={cn("px-3 md:px-4", playAlongOn && engagedKey)}
+                onClick={togglePlayAlong}
+              >
+                <AudioWaveform className="h-5 w-5" strokeWidth={1.75} />
+                <span className="hidden text-sm lg:inline">Play along</span>
+              </Button>
+              <Button
+                variant="ghost"
                 size="icon"
                 aria-label="Mixer"
                 title="Mixer"
@@ -1965,6 +2058,41 @@ export function AlphaTabPlayer({
           onClose={() => setDiagOpen(false)}
         />
       )}
+
+      <PlayAlongSetupDialog
+        open={setupOpen}
+        onOpenChange={setSetupOpen}
+        pa={pa}
+        tuning={tuningMidi}
+        hasBacking={hasBacking}
+        trackReady={pa.notes.length > 0}
+        onStart={() => {
+          setSetupOpen(false);
+          setPlayAlongOn(true);
+        }}
+      />
+      <StopSheet
+        info={pa.stop}
+        actions={pa.stopActions}
+        onOpenSetup={() => {
+          pa.stopActions.dismiss();
+          setSetupOpen(true);
+        }}
+      />
+      <ResultsSheet
+        summary={pa.endSummary}
+        onClose={pa.dismissEnd}
+        onLoop={(from, to) => {
+          pa.dismissEnd();
+          applyLoopRange({ startBar: from, endBar: to });
+          setLooping(true);
+          if (apiRef.current) apiRef.current.isLooping = true;
+        }}
+        onAgain={() => {
+          pa.dismissEnd();
+          stop();
+        }}
+      />
 
       <audio ref={backingAudioRef} preload="auto" className="hidden" />
     </div>

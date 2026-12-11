@@ -32,6 +32,13 @@ export interface SynthNote {
   string?: number;
   /** Fret number for `string`. */
   fret?: number;
+  /**
+   * Where the note sits in the score model: bar (master bar index), voice and
+   * beat index within that bar. With `string` this identifies the rendered
+   * note, so overlays can find it again after a re-render. Repeated bars share
+   * one position.
+   */
+  pos?: { bar: number; voice: number; beat: number };
 }
 
 export interface TrackTab {
@@ -155,6 +162,11 @@ export async function extractTrackTab(
               midi: midiPitch,
               string: note.isStringed ? note.string : undefined,
               fret: note.isStringed ? note.fret : undefined,
+              pos: {
+                bar: lookupBar.masterBar?.index ?? bar.index,
+                voice: voice.index,
+                beat: beat.index,
+              },
               // Guitar Pro dynamics run ppp(0)..fff(7).
               velocity: clamp(
                 0.35 + (typeof beat.dynamics === "number" ? beat.dynamics : 5) * 0.08,

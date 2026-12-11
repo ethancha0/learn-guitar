@@ -1,0 +1,35 @@
+/**
+ * Forwards microphone/interface samples to the main thread, stamped with the
+ * AudioContext time of each block so plucks share a clock with the song.
+ * Nothing is written to the output, so the player's own bass is never played
+ * back through the speakers (use the interface's direct monitoring instead).
+ */
+class BassCapture extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    // -1 = average all channels, otherwise the channel index.
+    this.channel = -1;
+    this.port.onmessage = (e) => {
+      if (e.data && typeof e.data.channel === "number") this.channel = e.data.channel;
+    };
+  }
+
+  process(inputs) {
+    const input = inputs[0];
+    if (!input || input.length === 0) return true;
+    const n = input[0].length;
+    const out = new Float32Array(n);
+    if (this.channel >= 0 && this.channel < input.length) {
+      out.set(input[this.channel]);
+    } else {
+      for (let c = 0; c < input.length; c++) {
+        const ch = input[c];
+        for (let i = 0; i < n; i++) out[i] += ch[i] / input.length;
+      }
+    }
+    this.port.postMessage({ time: currentTime, samples: out }, [out.buffer]);
+    return true;
+  }
+}
+
+registerProcessor("bass-capture", BassCapture);

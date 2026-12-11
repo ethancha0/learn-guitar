@@ -33,6 +33,11 @@
 
   --on: 52 199 89;
 
+  /* Play-along marks. Vermilion stays reserved for playing-now. */
+  --mark-mint: 11 122 90;
+  --mark-yellow: 138 97 0;
+  --mark-pink: 168 28 120;
+
   --shadow-float: 0 12px 40px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08);
 
   /* Glass: the material of anything that floats over content. */
@@ -80,6 +85,10 @@
   --accent-wash: 58 33 27;
 
   --on: 48 209 88;
+
+  --mark-mint: 111 224 184;
+  --mark-yellow: 255 212 94;
+  --mark-pink: 255 134 203;
 
   --shadow-float: 0 16px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.07);
 
