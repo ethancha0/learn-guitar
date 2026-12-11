@@ -22,11 +22,21 @@ export const MISS_CONDITION_PENALTY = 7;
 export const HIT_CONDITION_RESTORE = 2;
 export const MAX_CONDITION = 100;
 
-/** Verdict for a hit whose timing offset (struck − expected, seconds) is known. */
-export function judgeOffset(offsetSec: number): Exclude<NoteJudgement, "miss"> {
+/**
+ * Verdict for a hit whose timing offset (struck − expected, seconds) is known.
+ * `windows` widens or narrows the perfect and good bands; the defaults are the
+ * rhythm mode's.
+ */
+export function judgeOffset(
+  offsetSec: number,
+  windows: { perfectSec: number; goodSec: number } = {
+    perfectSec: PERFECT_WINDOW_SEC,
+    goodSec: GOOD_WINDOW_SEC,
+  },
+): Exclude<NoteJudgement, "miss"> {
   const abs = Math.abs(offsetSec);
-  if (abs < PERFECT_WINDOW_SEC) return "perfect";
-  if (abs < GOOD_WINDOW_SEC) return "good";
+  if (abs < windows.perfectSec) return "perfect";
+  if (abs < windows.goodSec) return "good";
   return offsetSec < 0 ? "early" : "late";
 }
 

@@ -18,6 +18,7 @@ Pipeline:
     both  -> quantized chroma + DLNCO onset features  (SyncToolbox)
     DTW   -> sync_via_mrmsdtw (or ..._with_anchors) -> monotone warping path
     path  -> clipped to the score end -> resampled {scoreTime, audioTime} points
+    beats -> re-decided against the audio (refine.py): one point per beat
     + diagnostics; refuses to emit a misleading map on obvious failure.
 
 The client derives alphaTab FlatSyncPoints from `points` (sampled at bar and
@@ -95,7 +96,12 @@ SR = 22050
 #: features/player/data/alignerVersion.ts in step (a test checks).
 #:   1  original release (threshold_rec 10000)
 #:   2  threshold_rec 1e6
-ALIGNER_VERSION = 2
+#:   3  beat-level refinement (refine.py) and ambiguity-based confidence
+ALIGNER_VERSION = 3
+#: Share of beats the audio cannot tell from an offset a beat away, above which
+#: the map is marked low-confidence (refine.py). On nine reference songs the
+#: correct ones measured 0-14% and the one with a wrong section 34%.
+AMBIGUOUS_SHARE_LIMIT = 0.2
 DEFAULT_FEATURE_RATE = 50  # Hz, SyncToolbox's working rate
 #: Feature rate used above FAST_BPM — 10 ms frames instead of 20.
 FAST_FEATURE_RATE = 100
@@ -633,6 +639,30 @@ def parse_anchors(raw: str | None, ref_len: float, rec_len: float):
 # --- orchestration -----------------------------------------------------------
 
 
+def apply_refine(points, method, ref_audio, rec_audio, bars_doc, tempo, anchor_pairs,
+                 score_end, rec_len):
+    """Re-decide every beat against the audio (refine.py). Returns
+    ``(points, method, report)``; the DTW points unchanged when there is
+    nothing to refine."""
+    from refine import refine
+
+    beats = bars_doc.get("beats") or []
+    anchors = [{"scoreTime": float(s), "audioTime": float(a)} for s, a in (anchor_pairs or [])]
+    result = refine(ref_audio, rec_audio, beats, tempo or 120.0, points, anchors)
+    if result is None:
+        return points, method, {"refineSkipped": "too few beats inside the recording"}
+    beat_s, beat_a, _evidence, report = result
+    refined = [
+        {"scoreTime": round(float(s), 4), "audioTime": round(float(a), 4)}
+        for s, a in zip(beat_s, beat_a)
+    ]
+    if score_end:
+        refined = clip_to_score_end(refined, score_end, rec_len)
+    if len(refined) < 2:
+        return points, method, {"refineSkipped": "refinement left < 2 points"}
+    return refined, method + "+refine", report
+
+
 def apply_snap(points, rec_audio, bars_doc, midi_path: str, config: AlignConfig, tempo: float | None):
     """Run the onset snapper according to ``config.snap``. Returns (points, stats)."""
     from snap import snap_points_to_onsets
@@ -697,6 +727,8 @@ def main() -> None:
                     help="Score-axis spacing of the emitted grid; bar and beat times are added on top.")
     ap.add_argument("--snap", choices=("off", "bars", "beats"), default="off",
                     help="Onset de-jittering of notated bar/beat positions. Off by default until measured.")
+    ap.add_argument("--refine", choices=("on", "off"), default="on",
+                    help="Re-decide each beat against the audio after DTW (refine.py).")
     ap.add_argument("--fast-profile", choices=("auto", "off"), default="auto",
                     help="Derive fast-song defaults from the score tempo.")
     ap.add_argument(
@@ -798,9 +830,27 @@ def main() -> None:
             if len(points) < 2:
                 die(args.out, "no alignment points inside the score range", "dtw")
 
+        refine_report: dict = {}
+        if args.refine == "on":
+            try:
+                points, method, refine_report = apply_refine(
+                    points, method, ref_audio, rec_audio, bars_doc, tempo, anchor_pairs,
+                    float(score_end) if score_end else None, rec_len,
+                )
+            except Exception as exc:  # noqa: BLE001
+                # The DTW map is still good; keep it rather than fail the run.
+                refine_report = {"refineSkipped": f"refinement failed: {exc}"}
+
         points, snap_stats = apply_snap(points, rec_audio, bars_doc, args.midi, config, tempo)
 
         diag = diagnose(points, method)
+        regions = refine_report.pop("refineAmbiguousRegions", [])
+        diag.update(refine_report)
+        if regions:
+            diag["suspectRegions"] = (
+                [dict(r, reason="the audio fits a beat or more away about as well") for r in regions]
+                + diag.get("suspectRegions", [])
+            )[:20]
         diag["referenceRender"] = reference_render
         diag.update(config.as_diagnostics())
         diag.update(snap_stats)
@@ -820,6 +870,14 @@ def main() -> None:
             message = (
                 "Alignment looks unreliable (unstable warping path). The score and "
                 "recording may be different songs or the arrangements differ a lot."
+            )
+        elif diag.get("refineAmbiguousShare", 0) > AMBIGUOUS_SHARE_LIMIT:
+            status = "low-confidence"
+            share = round(diag["refineAmbiguousShare"] * 100)
+            message = (
+                f"Aligned, but {share}% of beats sit in passages that repeat so "
+                f"closely the timing could be a beat or more out. Check the "
+                f"flagged sections and add an anchor where it is."
             )
         elif diag["residualRmsMs"] > 250 or diag["pathStability"] < 0.6:
             status = "low-confidence"

@@ -6,13 +6,20 @@
  * Rules (see the plan):
  *  - A pluck is judged against the nearest unjudged note within the hit window.
  *    Right pitch = a hit (perfect/good/early/late by offset). Wrong octave is wrong.
+ *    A pluck with no pitch (timing-only scoring, or a note the detector could
+ *    not make out) matches any note: it is judged on timing alone.
  *  - A wrong pitch is provisional: a right pluck inside the window upgrades it.
  *  - Plucks with no note nearby are ignored, not penalised.
  *  - Notes you skipped past by seeking are never counted as misses.
  *  - Two notes struck at once share one verdict; matching either clears both.
  */
 
-import { GOOD_WINDOW_SEC, DEFAULT_HIT_WINDOW_SEC, judgeOffset } from "@/features/practice/data/judge";
+import {
+  GOOD_WINDOW_SEC,
+  DEFAULT_HIT_WINDOW_SEC,
+  PERFECT_WINDOW_SEC,
+  judgeOffset,
+} from "@/features/practice/data/judge";
 
 export type Verdict = "perfect" | "good" | "early" | "late" | "wrong" | "miss";
 
@@ -39,7 +46,12 @@ export interface NoteResult {
 }
 
 export interface SessionConfig {
+  /** Furthest a pluck can be from a note and still count for it, either side. */
   hitWindowSec: number;
+  /** Within this, a hit is perfect. */
+  perfectSec: number;
+  /** Within this (and outside perfect), good; beyond it, early or late. */
+  goodSec: number;
   /**
    * Extra recording-independent time before a note is called missed, to let a
    * slow pitch detection (low strings need ~60-90 ms) and audio latency finish.
@@ -49,7 +61,23 @@ export interface SessionConfig {
 
 export const DEFAULT_SESSION_CONFIG: SessionConfig = {
   hitWindowSec: DEFAULT_HIT_WINDOW_SEC,
+  perfectSec: PERFECT_WINDOW_SEC,
+  goodSec: GOOD_WINDOW_SEC,
   graceSec: 0.15,
+};
+
+/** How forgiving timing is: the player picks one in the setup. */
+export type TimingWindow = "tight" | "normal" | "relaxed" | "loose";
+export const TIMING_WINDOWS: readonly TimingWindow[] = ["tight", "normal", "relaxed", "loose"];
+export const DEFAULT_TIMING_WINDOW: TimingWindow = "relaxed";
+export const TIMING_WINDOW_CONFIG: Record<
+  TimingWindow,
+  Pick<SessionConfig, "perfectSec" | "goodSec" | "hitWindowSec">
+> = {
+  tight: { perfectSec: 0.045, goodSec: 0.09, hitWindowSec: 0.15 },
+  normal: { perfectSec: PERFECT_WINDOW_SEC, goodSec: GOOD_WINDOW_SEC, hitWindowSec: DEFAULT_HIT_WINDOW_SEC },
+  relaxed: { perfectSec: 0.09, goodSec: 0.17, hitWindowSec: 0.26 },
+  loose: { perfectSec: 0.13, goodSec: 0.23, hitWindowSec: 0.33 },
 };
 
 export const HIT_VERDICTS: ReadonlySet<Verdict> = new Set(["perfect", "good", "early", "late"]);
@@ -133,6 +161,13 @@ export class PlayAlongSession {
     this.cfg.graceSec = Math.max(0, sec);
   }
 
+  /** Change how forgiving timing is. Applies to plucks from now on. */
+  setWindows(w: Pick<SessionConfig, "perfectSec" | "goodSec" | "hitWindowSec">): void {
+    this.cfg.perfectSec = w.perfectSec;
+    this.cfg.goodSec = w.goodSec;
+    this.cfg.hitWindowSec = w.hitWindowSec;
+  }
+
   setRate(rate: number): void {
     this.rate = Math.max(0.1, rate);
   }
@@ -190,10 +225,11 @@ export class PlayAlongSession {
   }
 
   /**
-   * A pluck heard at `mediaTime` (recording seconds) with pitch `midi`. Returns
+   * A pluck heard at `mediaTime` (recording seconds) with pitch `midi`, or null
+   * when the pitch is unknown or not being checked (any note matches). Returns
    * the results that changed.
    */
-  pluck(p: { mediaTime: number; midi: number }): NoteResult[] {
+  pluck(p: { mediaTime: number; midi: number | null }): NoteResult[] {
     const w = this.cfg.hitWindowSec;
     let bestHit = -1;
     let bestHitAbs = Infinity;
@@ -212,7 +248,7 @@ export class PlayAlongSession {
         nearestAbs = abs;
         nearest = i;
       }
-      if (this.notes[i].midi === p.midi && abs < bestHitAbs) {
+      if ((p.midi === null || this.notes[i].midi === p.midi) && abs < bestHitAbs) {
         bestHitAbs = abs;
         bestHit = i;
       }
@@ -221,7 +257,7 @@ export class PlayAlongSession {
     if (bestHit >= 0) {
       const off = this.offsetSec(p.mediaTime, bestHit);
       return this.setGroup(bestHit, {
-        verdict: judgeOffset(off),
+        verdict: judgeOffset(off, this.cfg),
         offsetMs: Math.round(off * 1000),
         playedMidi: p.midi,
         final: true,

@@ -1433,11 +1433,19 @@ export function AlphaTabPlayer({
   // --- play along ---------------------------------------------------------
   const [playAlongOn, setPlayAlongOn] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const tuningMidi = useMemo(() => {
+    const staff = apiRef.current?.score?.tracks?.[selectedTrack]?.staves?.[0];
+    const t: number[] = staff?.tuning ?? [];
+    return t.length ? [...t].reverse() : [28, 33, 38, 43];
+    // The score model is stable once rendered; the track picks the tuning.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTrack, tuning]);
   const pa = usePlayAlong({
     enabled: playAlongOn,
     prepare: setupOpen,
     tabData,
     selectedTrack,
+    tuning: tuningMidi,
     syncMap,
     audioRef: backingAudioRef,
     hasBacking,
@@ -1462,13 +1470,6 @@ export function AlphaTabPlayer({
     if (!playAlongOn && !setupOpen && pa.inputStatus === "live") void pa.closeInput();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playAlongOn, setupOpen, pa.inputStatus]);
-  const tuningMidi = useMemo(() => {
-    const staff = apiRef.current?.score?.tracks?.[selectedTrack]?.staves?.[0];
-    const t: number[] = staff?.tuning ?? [];
-    return t.length ? [...t].reverse() : [28, 33, 38, 43];
-    // The score model is stable once rendered; the track picks the tuning.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedTrack, tuning]);
 
   function togglePlayAlong() {
     unlockAudio();

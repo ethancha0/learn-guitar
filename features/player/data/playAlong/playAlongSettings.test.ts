@@ -22,6 +22,21 @@ describe("play along settings", () => {
     expect(DEFAULT_PLAY_ALONG_SETTINGS.stopMode).toBe("relaxed");
   });
 
+  it("defaults to timing only with a relaxed window", () => {
+    expect(DEFAULT_PLAY_ALONG_SETTINGS.checkNotes).toBe(false);
+    expect(DEFAULT_PLAY_ALONG_SETTINGS.timingWindow).toBe("relaxed");
+  });
+
+  it("keeps the scoring choices and drops junk ones", () => {
+    expect(sanitizePlayAlongSettings({ checkNotes: true, timingWindow: "loose" })).toMatchObject({
+      checkNotes: true,
+      timingWindow: "loose",
+    });
+    expect(
+      sanitizePlayAlongSettings({ checkNotes: "yes", timingWindow: "sloppy" } as never),
+    ).toMatchObject({ checkNotes: false, timingWindow: "relaxed" });
+  });
+
   it("replaces junk with defaults", () => {
     const s = sanitizePlayAlongSettings({ channel: "middle", stopMode: "brutal" } as never);
     expect(s).toEqual(DEFAULT_PLAY_ALONG_SETTINGS);
@@ -38,6 +53,8 @@ describe("play along settings", () => {
       deviceId: "abc",
       channel: "left",
       stopMode: "strict",
+      checkNotes: false,
+      timingWindow: "relaxed",
       latencyMs: { abc: 23, huge: 500 },
     });
   });

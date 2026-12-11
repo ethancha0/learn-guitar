@@ -30,8 +30,10 @@ export async function runCalibration(
   audio.preload = "auto";
   const clock = new AudioClock(audio, { context: ctx });
   const plucks: number[] = [];
-  const off = input.onPluck((ev) => {
-    if (!audio.paused) plucks.push(clock.mediaTimeAt(ev.time));
+  // Only timing matters here, so every attack counts, whether or not its note
+  // could be named.
+  const off = input.onOnset((time) => {
+    if (!audio.paused) plucks.push(clock.mediaTimeAt(time));
   });
 
   try {
