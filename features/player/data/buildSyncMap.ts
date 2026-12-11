@@ -67,11 +67,7 @@ export function buildPlaybackSyncMap(
   }
 
   if (scoreEndSec > 0 || audioDurationSec > 0) {
-    let map = SyncMap.fromOffset(
-      offsetMs / 1000,
-      scoreEndSec || Math.max(audioDurationSec - offsetMs / 1000, 1),
-      audioDurationSec,
-    );
+    let map = fallbackMap(offsetMs / 1000, scoreEndSec, audioDurationSec);
     if (anchors.length) {
       map = map.withAnchors(anchors);
     }
@@ -86,3 +82,33 @@ export function buildPlaybackSyncMap(
 
   return { syncMap: null, syncSource: "none", syncWarning: warning, repairs, anchors };
 }
+
+/**
+ * The map to play on when there is no alignment: the score at its written
+ * tempo, starting `offsetSec` into the recording.
+ *
+ * It used to stretch the score over the whole recording, so that the last note
+ * landed on the recording's last sample. But recordings run on past the last
+ * note (an outro, a fade, silence), and stretching spreads that tail across the
+ * song: 4.5 s of extra recording put the cursor 4.4 s behind by the end. The
+ * written tempo is right far more often than the recording's length is.
+ *
+ * Stretching remains for a score that would otherwise run past the end of the
+ * recording, which a map must not do.
+ */
+function fallbackMap(
+  offsetSec: number,
+  scoreEndSec: number,
+  audioDurationSec: number,
+): SyncMap {
+  const scoreSpan = scoreEndSec || Math.max(audioDurationSec - offsetSec, 1);
+  const fits =
+    !(audioDurationSec > 0) ||
+    offsetSec + scoreSpan < audioDurationSec - FALLBACK_TAIL_MARGIN_SEC;
+  return fits
+    ? SyncMap.fromConstantOffset(offsetSec, scoreSpan)
+    : SyncMap.fromOffset(offsetSec, scoreSpan, audioDurationSec);
+}
+
+/** Keeps the fallback's last point clear of the recording's final sample. */
+const FALLBACK_TAIL_MARGIN_SEC = 0.05;

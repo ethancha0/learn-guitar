@@ -63,7 +63,11 @@ describe("saveSongToAccount", () => {
 
   it("moves the song to a new id and starts its alignment", async () => {
     const { store, saveSongToAccount } = await load();
-    store.patchAudioSync("monster", { dtwStatus: "failed", backingVol: 0.3 });
+    store.patchAudioSync("monster", {
+      dtwStatus: "failed",
+      dtwMessage: "Sign in to align a song.",
+      backingVol: 0.3,
+    });
     store.setPreferredTrackIndex("monster", 2);
 
     const id = await saveSongToAccount("monster");

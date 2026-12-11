@@ -104,6 +104,7 @@ import { usePlayAlong } from "@/features/player/data/playAlong/usePlayAlong";
 import { LoopControl } from "./LoopControl";
 import { SpeedStepper } from "./SpeedStepper";
 import { SyncDiagnostics } from "./SyncDiagnostics";
+import { AlignmentStatus } from "./AlignmentStatus";
 import { useSyncDiagnosticsEnabled } from "@/features/player/data/syncDiagnosticsFlag";
 
 /** Gates the console debug handles only; the panel has its own opt-in. */
@@ -1132,8 +1133,13 @@ export function AlphaTabPlayer({
     const timeline = barTimelineRef.current;
     if (!map) return { error: "no sync map yet" };
     if (!timeline) return { error: "no bar timeline yet" };
-    return verifySyncTransfer(apiRef.current, map, timeline);
-  }, []);
+    return verifySyncTransfer(
+      apiRef.current,
+      map,
+      timeline,
+      readGeneratedSyncPoints(),
+    );
+  }, [readGeneratedSyncPoints]);
 
   useEffect(() => {
     return installSyncDebug({
@@ -1778,6 +1784,20 @@ export function AlphaTabPlayer({
                 )}
               </div>
             </div>
+          </div>
+          <div
+            className={cn(
+              "pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+76px)] z-10 flex justify-center px-3",
+              // Below the play-along strip, not over it.
+              playAlongOn && "top-[calc(env(safe-area-inset-top)+148px)]",
+            )}
+          >
+            <AlignmentStatus
+              songId={songId}
+              syncSource={syncSource}
+              waiting={overlayVisible}
+              onRetry={() => void handleDtwAlign()}
+            />
           </div>
           {overlayVisible && (
             <LoadingScoreOverlay

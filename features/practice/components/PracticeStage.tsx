@@ -23,6 +23,7 @@ import { base64ToBytes } from "@/features/library/data/tabFile";
 import { AudioOffsetControl } from "@/features/player/components/AudioOffsetControl";
 import { LevelControl } from "@/features/player/components/LevelControl";
 import { SyncDiagnostics } from "@/features/player/components/SyncDiagnostics";
+import { AlignmentStatus } from "@/features/player/components/AlignmentStatus";
 import {
   queueAlignment,
   recoverAlignment,
@@ -1057,7 +1058,7 @@ export function PracticeStage({
   const playable = chart && canPlay;
 
   return (
-    <div className="dark flex min-h-0 flex-1 flex-col bg-ground text-ink">
+    <div className="dark relative flex min-h-0 flex-1 flex-col bg-ground text-ink">
       <SongBar
         songId={songId}
         title={song.title}
@@ -1107,6 +1108,19 @@ export function PracticeStage({
           )
         }
       />
+      {phase === "idle" && (
+        // Floats under the header rather than taking a row, which on a short
+        // screen pushes the transport off the bottom. Only before a run: it
+        // sits over the combo counter, which is 0 until then.
+        <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+72px)] z-30 flex justify-center px-3">
+          <AlignmentStatus
+            songId={songId}
+            syncSource={syncSource}
+            waiting={waitingForAlignment}
+            onRetry={() => void handleDtwAlign()}
+          />
+        </div>
+      )}
 
       {finished ? (
         <div className="min-h-0 flex-1 overflow-y-auto">

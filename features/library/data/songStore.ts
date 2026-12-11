@@ -453,6 +453,21 @@ export interface StoredSyncMap {
   audioDurationSec?: number;
   diagnostics?: Record<string, unknown>;
   createdAt: number;
+  /**
+   * Last edit (anchor, nudge) after `createdAt`. Which of two copies is newer
+   * is decided by this, so an edit on one device reaches the others.
+   */
+  updatedAt?: number;
+  /**
+   * `ALIGNER_VERSION` of the aligner that solved `points`. Absent on maps from
+   * before it was recorded, which count as version 1.
+   */
+  alignerVersion?: number;
+}
+
+/** When a map last changed, for picking the newer of two copies. */
+export function syncMapStamp(map: StoredSyncMap): number {
+  return map.updatedAt ?? map.createdAt;
 }
 
 export interface AudioSyncSettings {
@@ -470,6 +485,15 @@ export interface AudioSyncSettings {
    * machine, which the loading overlay says out loud.
    */
   dtwStatus?: "pending" | "queued" | "ready" | "failed";
+  /**
+   * Why the last run failed or could not start, in words for the user. Kept
+   * so the player can still say so after a reload.
+   */
+  dtwMessage?: string;
+  /** Server time the current CI run was requested; maps older than it are stale. */
+  dtwQueuedAt?: number;
+  /** Aligner version this device last re-aligned the song for, so it asks once. */
+  realignedFor?: number;
   /** Persisted "original recording" channel state. */
   backingVol?: number;
   backingMuted?: boolean;
@@ -528,6 +552,11 @@ export function patchAudioSync(
   patch: Partial<AudioSyncSettings>,
 ): void {
   if (typeof window === "undefined") return;
+  // A map passing through here is either new or edited, so it is the newest
+  // copy anywhere.
+  if (patch.syncMap) {
+    patch = { ...patch, syncMap: { ...patch.syncMap, updatedAt: Date.now() } };
+  }
   writeAudioSync(songId, patch);
   // `in` rather than a truthiness test: clearing the map is a change to push
   // too, and it arrives as an explicit `syncMap: undefined`.
@@ -546,7 +575,13 @@ export function patchAudioSync(
  * there, and echoing it would be a pointless round-trip on every open.
  */
 export function applyRemoteSyncMap(songId: string, map: StoredSyncMap): void {
-  writeAudioSync(songId, { syncMap: map, offsetMs: 0, dtwStatus: "ready" });
+  writeAudioSync(songId, {
+    syncMap: map,
+    offsetMs: 0,
+    dtwStatus: "ready",
+    dtwMessage: undefined,
+    dtwQueuedAt: undefined,
+  });
 }
 
 function withStoredSyncMap(

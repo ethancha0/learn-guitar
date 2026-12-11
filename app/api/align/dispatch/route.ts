@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { dispatchRefusal } from "@/lib/align/dispatchRefusal";
 import { resolveAlignProvider } from "@/lib/align/provider";
 import { createClient } from "@/lib/supabase/server";
 
@@ -117,15 +118,17 @@ export async function POST(request: Request) {
       {
         status: "failed",
         stage: "dispatch",
-        message:
-          `GitHub refused the alignment run (${res.status}). ` +
-          (res.status === 404
-            ? "Check ALIGN_GITHUB_REPO and that the token has `contents: write` on it."
-            : detail.slice(0, 300)),
+        message: dispatchRefusal(res.status, detail),
       },
       { status: 502 },
     );
   }
 
-  return NextResponse.json({ status: "queued", songId }, { status: 202 });
+  // The server's clock, not the browser's: a map is only the answer to this
+  // run if the runner wrote it after now.
+  return NextResponse.json(
+    { status: "queued", songId, dispatchedAt: Date.now() },
+    { status: 202 },
+  );
 }
+

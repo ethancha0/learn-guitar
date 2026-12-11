@@ -307,21 +307,52 @@ export async function saveSyncMapToAccount(
   if (error) throw error;
 }
 
-/** The stored mapping for a song on the current account, if the row has one. */
-export async function fetchSyncMapFromAccount(
+/**
+ * How the last CI run for a song ended, when it failed. Written next to the map
+ * by scripts/align-report.mjs; a success needs no record, the map is it.
+ */
+export interface AlignmentRunRecord {
+  state: "failed";
+  message: string;
+  /** Runner clock, epoch ms. */
+  at: number;
+  url?: string;
+}
+
+export interface AccountAlignment {
+  map: StoredSyncMap | null;
+  lastRun: AlignmentRunRecord | null;
+}
+
+/** A song's alignment as the account has it: its map and its last failed run. */
+export async function fetchAlignmentFromAccount(
   songId: string,
-): Promise<StoredSyncMap | null> {
-  if (!isSupabaseConfigured()) return null;
+): Promise<AccountAlignment> {
+  const none = { map: null, lastRun: null };
+  if (!isSupabaseConfigured()) return none;
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return null;
+  if (!user) return none;
 
   const { data, error } = await selectSongRow(songId);
-  if (error || !data) return null;
-  const map = data.sync_map;
-  return map && Array.isArray(map.points) && map.points.length >= 2 ? map : null;
+  if (error || !data?.sync_map) return none;
+  const { lastRun, ...map } = data.sync_map as StoredSyncMap & {
+    lastRun?: AlignmentRunRecord;
+  };
+  return {
+    // A failure on a song with no map leaves `points: []` behind.
+    map: Array.isArray(map.points) && map.points.length >= 2 ? map : null,
+    lastRun: lastRun?.state === "failed" ? lastRun : null,
+  };
+}
+
+/** The stored mapping for a song on the current account, if the row has one. */
+export async function fetchSyncMapFromAccount(
+  songId: string,
+): Promise<StoredSyncMap | null> {
+  return (await fetchAlignmentFromAccount(songId)).map;
 }
 
 /**

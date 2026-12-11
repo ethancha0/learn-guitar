@@ -89,6 +89,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 SR = 22050
+#: Bump whenever a change here makes maps measurably better. The app re-aligns
+#: songs whose map was made by an older version, once per device, so existing
+#: songs pick up the improvement. Keep `ALIGNER_VERSION` in
+#: features/player/data/alignerVersion.ts in step (a test checks).
+#:   1  original release (threshold_rec 10000)
+#:   2  threshold_rec 1e6
+ALIGNER_VERSION = 2
 DEFAULT_FEATURE_RATE = 50  # Hz, SyncToolbox's working rate
 #: Feature rate used above FAST_BPM — 10 ms frames instead of 20.
 FAST_FEATURE_RATE = 100
@@ -825,6 +832,7 @@ def main() -> None:
             "status": status,
             "method": method,
             "message": message,
+            "alignerVersion": ALIGNER_VERSION,
             "featureRate": config.feature_rate,
             "anchorCount": len(anchor_pairs),
             "referenceDurationSec": round(ref_len, 3),
