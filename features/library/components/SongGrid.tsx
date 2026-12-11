@@ -1,8 +1,15 @@
 import { cn } from "@/lib/cn";
+import type { Account } from "@/lib/supabase/useAccount";
 import type { Song } from "../types/song";
 import { SONG_COLUMNS, SongRow } from "./SongRow";
 
-export function SongGrid({ songs }: { songs: Song[] }) {
+export function SongGrid({
+  songs,
+  account,
+}: {
+  songs: Song[];
+  account: Account["status"];
+}) {
   if (songs.length === 0) {
     return (
       <div className="rounded-xl bg-paper px-6 py-16 text-center">
@@ -31,7 +38,7 @@ export function SongGrid({ songs }: { songs: Song[] }) {
       </div>
       <ul className="overflow-hidden rounded-[28px] bg-paper">
         {songs.map((song) => (
-          <SongRow key={song.id} song={song} />
+          <SongRow key={song.id} song={song} account={account} />
         ))}
       </ul>
     </div>

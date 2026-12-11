@@ -3,6 +3,7 @@ import {
   httpStatusForYouTubeError,
   YouTubeToolError,
 } from "@/lib/youtube/types";
+import { requireUser } from "@/lib/supabase/requireUser";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,6 +34,9 @@ function contentDisposition(fileName: string): string {
 }
 
 export async function POST(request: Request) {
+  const denied = await requireUser();
+  if (denied) return denied;
+
   let videoId: unknown;
   try {
     const body = (await request.json()) as { videoId?: unknown; url?: unknown };

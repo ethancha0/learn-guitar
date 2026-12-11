@@ -79,8 +79,22 @@ export function removeImportedSong(id: string): void {
   forgetSongSettings(id);
 }
 
+/**
+ * True for a song whose files were never uploaded. Account songs carry
+ * `persisted`, with or without their tab downloaded.
+ */
+export function isBrowserOnly(song: Song | undefined): boolean {
+  return Boolean(song?.tabData) && !song?.persisted;
+}
+
+export function getImportedSong(id: string): ImportedSong | undefined {
+  return (
+    sessionSongs.find((s) => s.id === id) ?? read().find((s) => s.id === id)
+  );
+}
+
 export function hasImportedSong(id: string): boolean {
-  return sessionSongs.some((s) => s.id === id) || read().some((s) => s.id === id);
+  return getImportedSong(id) !== undefined;
 }
 
 // --- React binding -------------------------------------------------------------

@@ -185,9 +185,17 @@ Two changes away from SyncToolbox's library defaults earned their place:
   `--fast-profile auto`). 10 ms frames instead of 20; halved the residual spread
   on a 170 BPM fixture at no measured runtime cost, because the pitch
   filterbank dominates extraction and runs at the sample rate either way.
-- **`step_weights=[1.5, 1.5, 2.0]`, `threshold_rec=1e6`** — SyncToolbox's own
-  `sync_audio_audio` recommendation. Measured neutral on a clean fixture, kept
-  because it is the upstream advice and cannot hurt.
+- **`threshold_rec=1e6`** — the library's 10000 leaves the fine pass so little
+  room that it can only follow the coarse one. Raising it cut the median error
+  on eight of nine real songs (Monster 31 → 11 ms, the worst from 136 to 16 ms)
+  and left the ninth unchanged.
+
+`evaluate.py` does not show that gain. It scores distance to the nearest onset,
+so a path that is a whole beat out still looks good: shifting Monster by one beat
+moved its median residual only from 5.8 to 6.2 ms. Do not tune on it alone.
+
+SyncToolbox also recommends `step_weights=[1.5, 1.5, 2.0]`; it measured worse on
+real songs, so the weights stay at the library default.
 
 Two changes that sound right for fast music but measured worse, and are
 therefore *not* applied by default (both remain flags for `sweep.py`):
