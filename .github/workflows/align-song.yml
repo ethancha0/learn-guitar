@@ -45,7 +45,12 @@ jobs:
 
       # gp-to-midi.mjs parses the tab with alphaTab, the same parser playback
       # uses, so the score timeline it emits matches what the player renders.
+      # youtube-dl-exec's install step fetches yt-dlp through GitHub's API with
+      # no token, which shared runners hit the rate limit on. Alignment never
+      # uses yt-dlp.
       - name: Install Node dependencies
+        env:
+          YOUTUBE_DL_SKIP_DOWNLOAD: "true"
         run: npm ci
 
       - uses: actions/setup-python@v5
@@ -72,5 +77,18 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ALIGN_SOUNDFONT: /usr/share/sounds/sf2/FluidR3_GM.sf2
-        run: |
-          node scripts/align-song.mjs "${{ github.event.client_payload.songId || inputs.songId }}"
+          ALIGN_ERROR_FILE: ${{ runner.temp }}/align-error.txt
+          SONG_ID: ${{ github.event.client_payload.songId || inputs.songId }}
+        run: node scripts/align-song.mjs "$SONG_ID"
+
+      # Whatever broke, tell the app, which is waiting on the song's row. Without
+      # this it waits ten minutes and can only guess. Needs nothing installed.
+      - name: Report the failure to the app
+        if: failure()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ALIGN_ERROR_FILE: ${{ runner.temp }}/align-error.txt
+          SONG_ID: ${{ github.event.client_payload.songId || inputs.songId }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/align-report.mjs "$SONG_ID"

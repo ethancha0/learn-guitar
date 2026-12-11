@@ -58,6 +58,8 @@ export interface SyncResult {
    */
   scoreDurationSec?: number;
   audioDurationSec?: number;
+  /** See `ALIGNER_VERSION`. */
+  alignerVersion?: number;
 }
 
 export interface SyncGenerator {
@@ -121,6 +123,7 @@ interface AlignApiResponse {
   alphaTabFlatSyncPoints?: AlphaTabFlatSyncPoint[];
   diagnostics?: SyncMapDiagnostics;
   message?: string;
+  alignerVersion?: number;
   /** Score length used for clipping — the request's, or the GP bar timeline's. */
   scoreDurationSec?: number;
   /** Decoded length of the recording. */
@@ -216,6 +219,7 @@ export class DtwSyncGenerator implements SyncGenerator {
       message: data.message,
       scoreDurationSec: data.scoreDurationSec,
       audioDurationSec: data.recordingDurationSec,
+      alignerVersion: data.alignerVersion,
     };
   }
 }

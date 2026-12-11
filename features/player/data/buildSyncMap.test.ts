@@ -79,6 +79,31 @@ describe("buildPlaybackSyncMap", () => {
     }
   });
 
+  // The clip that started all this: Monster's score is 203.3 s, its recording
+  // 205.5 s, and the stretched fallback was 2.2 s behind by the last note.
+  it("plays the fallback at the written tempo, not stretched over the tail", () => {
+    const { syncMap, syncSource } = buildPlaybackSyncMap({
+      stored: null,
+      offsetMs: 300,
+      scoreEndSec: 195.43,
+      audioDurationSec: 199.87,
+    });
+    expect(syncSource).toBe("offset");
+    expect(syncMap!.scoreTimeToAudioTime(0)).toBeCloseTo(0.3, 6);
+    expect(syncMap!.scoreTimeToAudioTime(195.43)).toBeCloseTo(195.73, 6);
+  });
+
+  it("still stretches a score that would run past the recording", () => {
+    const { syncMap } = buildPlaybackSyncMap({
+      stored: null,
+      offsetMs: 2000,
+      scoreEndSec: 100,
+      audioDurationSec: 101,
+    });
+    expect(syncMap!.scoreTimeToAudioTime(100)).toBeLessThan(101);
+    expect(syncMap!.scoreTimeToAudioTime(100)).toBeGreaterThan(100.9);
+  });
+
   it("falls back to offset when points are invalid", () => {
     const bad: StoredSyncMap = {
       ...stored,

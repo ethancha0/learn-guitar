@@ -17,7 +17,7 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { existsSync } from "node:fs";
@@ -167,6 +167,12 @@ try {
   ];
   // Without a soundfont align.py falls back to a sine renderer that aligns
   // measurably worse, so treat a missing one as a setup error, not a default.
+  // Solve between the user's manual corrections rather than around them, as a
+  // local run does. Without this a re-run quietly undoes the fixes it keeps.
+  const anchors = row.sync_map?.anchors;
+  if (Array.isArray(anchors) && anchors.length) {
+    args.push("--anchors", JSON.stringify(anchors));
+  }
   if (process.env.ALIGN_SOUNDFONT) {
     args.push("--soundfont", process.env.ALIGN_SOUNDFONT);
   } else {
@@ -194,12 +200,17 @@ try {
     scoreEndSec: doc.scoreDurationSec ?? undefined,
     audioDurationSec: doc.recordingDurationSec ?? undefined,
     diagnostics: doc.diagnostics ?? undefined,
+    alignerVersion: doc.alignerVersion ?? undefined,
     createdAt: Date.now(),
   });
 
   console.log(`Saved ${doc.points.length} points via ${doc.method ?? "dtw"}.`);
 } catch (err) {
   console.error(`Alignment failed: ${err.message}`);
+  // The workflow's failure step reports this to the app (align-report.mjs).
+  if (process.env.ALIGN_ERROR_FILE) {
+    await appendFile(process.env.ALIGN_ERROR_FILE, err.message).catch(() => {});
+  }
   process.exitCode = 1;
 } finally {
   await rm(dir, { recursive: true, force: true });

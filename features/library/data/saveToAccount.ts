@@ -63,7 +63,16 @@ export async function saveSongToAccount(songId: string): Promise<string> {
   const sync = getAudioSync(songId);
   const aligned = (sync?.syncMap?.points.length ?? 0) >= 2;
   if (sync) {
-    const { syncMap, dtwStatus: _dtwStatus, ...levels } = sync;
+    // Only the user's own settings carry over; how the old copy's alignment
+    // went says nothing about the new one.
+    const {
+      syncMap,
+      dtwStatus: _dtwStatus,
+      dtwMessage: _dtwMessage,
+      dtwQueuedAt: _dtwQueuedAt,
+      realignedFor: _realignedFor,
+      ...levels
+    } = sync;
     // Pushes the map to the new account row too.
     patchAudioSync(
       id,

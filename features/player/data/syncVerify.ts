@@ -1,6 +1,6 @@
 "use client";
 
-import type { SyncMap, BarTimeline } from "./syncMap";
+import type { SyncMap, BarTimeline, GeneratedSyncPoint } from "./syncMap";
 
 /**
  * Round-trip check: read the sync points back OUT of alphaTab and compare them
@@ -47,12 +47,19 @@ export interface SyncVerifyReport {
  * @param api  the live AlphaTabApi
  * @param map  the SyncMap the points were generated from
  * @param timeline  bar index → score-time, the same one used to build the points
+ * @param generated  alphaTab's own score clock for those points
+ *   (`MidiFileGenerator.generateSyncPoints`). The offsets are deliberately
+ *   re-derived against it (`compensateFlatSyncPoints`), so the check has to
+ *   read the map at the same score times. Against `timeline` instead, a
+ *   faithful transfer of a fast song reads as hundreds of ms "lossy", which is
+ *   exactly the drift the compensation removes.
  */
 export function verifySyncTransfer(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   api: any,
   map: SyncMap,
   timeline: BarTimeline,
+  generated?: readonly GeneratedSyncPoint[] | null,
 ): SyncVerifyReport | { error: string } {
   const masterBars = api?.score?.masterBars;
   if (!masterBars) return { error: "no score loaded" };
@@ -60,17 +67,35 @@ export function verifySyncTransfer(
   const barStartSec = (i: number) =>
     i < timeline.bars.length ? timeline.bars[i].startSec : timeline.endSec;
 
+  // alphaTab's clock per (bar, repeat), in order, matched the way
+  // `compensateFlatSyncPoints` matches them.
+  const clock = new Map<string, number[]>();
+  for (const g of [...(generated ?? [])].sort((a, b) => a.synthTick - b.synthTick)) {
+    const key = `${g.masterBarIndex}:${g.masterBarOccurence}`;
+    const list = clock.get(key);
+    if (list) list.push(g.synthTime / 1000);
+    else clock.set(key, [g.synthTime / 1000]);
+  }
+  const seen = new Map<string, number>();
+
   const rows: SyncVerifyRow[] = [];
   for (let i = 0; i < masterBars.length; i++) {
     const points = masterBars[i].syncPoints;
     if (!points) continue;
-    for (const p of points) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const ordered = [...points].sort((a: any, b: any) =>
+      (a.ratioPosition ?? 0) - (b.ratioPosition ?? 0),
+    );
+    for (const p of ordered) {
       const ms = p.syncPointValue?.millisecondOffset;
       if (typeof ms !== "number") continue;
       const ratio = typeof p.ratioPosition === "number" ? p.ratioPosition : 0;
+      const key = `${i}:${p.syncPointValue?.barOccurence ?? 0}`;
+      const nth = seen.get(key) ?? 0;
+      seen.set(key, nth + 1);
       const start = barStartSec(i);
       const span = Math.max(barStartSec(i + 1) - start, 1e-9);
-      const scoreTimeSec = start + ratio * span;
+      const scoreTimeSec = clock.get(key)?.[nth] ?? start + ratio * span;
       const mappedAudioSec = map.scoreTimeToAudioTime(scoreTimeSec);
       rows.push({
         barIndex: i,

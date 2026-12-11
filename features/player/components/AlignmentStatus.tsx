@@ -1,0 +1,161 @@
+"use client";
+
+import { useState, useSyncExternalStore } from "react";
+import { Loader2, X } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/cn";
+import {
+  AUDIO_SYNC_EVENT,
+  AUDIO_SYNC_KEY,
+  getAudioSync,
+  getImportedSong,
+  isBrowserOnly,
+} from "@/features/library/data/songStore";
+import { useAlignCapability } from "@/features/player/data/alignCapability";
+import { useAlignmentJob } from "@/features/player/data/alignmentQueue";
+import { useAccount } from "@/lib/supabase/useAccount";
+
+type Status =
+  | { kind: "improving" }
+  | { kind: "approximate"; reason: string; retry: boolean }
+  | { kind: "low-confidence" };
+
+/** The settings this reads, as a string so the snapshot compares by value. */
+function readSettings(songId: string): string {
+  const s = getAudioSync(songId);
+  return JSON.stringify([s?.dtwStatus, s?.dtwMessage, s?.syncMap?.status]);
+}
+
+function subscribe(onChange: () => void): () => void {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key === AUDIO_SYNC_KEY) onChange();
+  };
+  window.addEventListener(AUDIO_SYNC_EVENT, onChange);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(AUDIO_SYNC_EVENT, onChange);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+/**
+ * Says, in the player itself, when playback is not following a good alignment
+ * and why. Without it the only sign was the diagnostics panel, so a song on
+ * the straight-line fallback just looked like a song that drifts.
+ *
+ * Silent when the alignment is fine, and while the player's own overlay is
+ * already explaining a wait.
+ */
+export function AlignmentStatus({
+  songId,
+  syncSource,
+  waiting,
+  onRetry,
+  className,
+}: {
+  songId: string;
+  syncSource: "dtw" | "offset" | "none";
+  /** The player is blocked behind its alignment overlay. */
+  waiting: boolean;
+  onRetry: () => void;
+  className?: string;
+}) {
+  const settings = useSyncExternalStore(
+    subscribe,
+    () => readSettings(songId),
+    () => "[]",
+  );
+  const [dtwStatus, dtwMessage, mapStatus] = JSON.parse(settings) as [
+    string?,
+    string?,
+    string?,
+  ];
+  const job = useAlignmentJob(songId);
+  const capability = useAlignCapability();
+  const account = useAccount();
+  const [dismissed, setDismissed] = useState<string | null>(null);
+
+  const running = job?.state === "queued" || job?.state === "running";
+  const browserOnly = isBrowserOnly(getImportedSong(songId));
+  // CI reads the song from the account, so it needs both; a dev machine aligns
+  // whatever it is handed.
+  const canRun =
+    capability.mode === "local" ||
+    (capability.mode === "dispatch" &&
+      account.status === "signed-in" &&
+      !browserOnly);
+
+  let status: Status | null = null;
+  if (waiting) status = null;
+  else if (running && syncSource === "dtw") status = { kind: "improving" };
+  else if (syncSource === "offset" && !running) {
+    status = {
+      kind: "approximate",
+      reason:
+        dtwMessage ??
+        (browserOnly && capability.mode === "dispatch"
+          ? "This song is only in this browser. Save it to your account from the library to align it."
+          : dtwStatus === "failed"
+            ? "Alignment failed."
+            : "This song isn't aligned yet."),
+      retry: canRun,
+    };
+  } else if (syncSource === "dtw" && mapStatus === "low-confidence") {
+    status = { kind: "low-confidence" };
+  }
+
+  // Hiding one message should not hide the next, different one.
+  const key = status ? `${status.kind}:${"reason" in status ? status.reason : ""}` : "";
+  if (!status || dismissed === key) return null;
+
+  return (
+    <div
+      role="status"
+      className={cn(
+        "glass pointer-events-auto flex max-w-[min(92vw,560px)] items-center gap-3 rounded-[22px] py-2 pl-4 pr-1.5 text-[13px] leading-[18px]",
+        className,
+      )}
+    >
+      {status.kind === "improving" ? (
+        <>
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-ink-muted" />
+          <span className="text-ink-muted">
+            Improving sync with the recording. Keep playing; it switches over
+            when it&rsquo;s ready.
+          </span>
+        </>
+      ) : status.kind === "low-confidence" ? (
+        <span>
+          <span className="font-semibold">Timing may drift in places.</span>{" "}
+          <span className="text-ink-muted">
+            The alignment wasn&rsquo;t sure about parts of this song.
+          </span>
+        </span>
+      ) : (
+        <span className="line-clamp-2 min-w-0" title={status.reason}>
+          <span className="font-semibold text-accent">Approximate timing.</span>{" "}
+          <span className="text-ink-muted">{status.reason}</span>
+        </span>
+      )}
+      {status.kind === "approximate" && status.retry && (
+        <Button
+          variant="plain"
+          size="sm"
+          onClick={onRetry}
+          className="shrink-0"
+        >
+          {dtwStatus === "failed" || dtwMessage ? "Try again" : "Align now"}
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        size="iconSm"
+        aria-label="Hide"
+        onClick={() => setDismissed(key)}
+        className="shrink-0"
+      >
+        <X className="h-4 w-4" strokeWidth={2} />
+      </Button>
+    </div>
+  );
+}

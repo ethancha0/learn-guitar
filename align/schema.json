@@ -25,6 +25,10 @@
     "message": {
       "type": "string"
     },
+    "alignerVersion": {
+      "type": "integer",
+      "description": "ALIGNER_VERSION of the align.py that produced this map."
+    },
     "featureRate": {
       "type": "number",
       "description": "DTW feature rate, Hz"

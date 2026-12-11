@@ -261,6 +261,25 @@ a typical recording, so the app could not forward the mp3 even if it wanted to.
 `unavailable`), and the diagnostics panel shows the reason when alignment is
 unavailable rather than silently doing nothing.
 
+**How the app learns the outcome.** The dispatch answers with the server time
+it fired the run, and the app polls the song's row for a map created after
+that, so an existing map is never mistaken for the new one. A failed run writes
+`sync_map.lastRun = { state: "failed", message, at, url }` from the workflow's
+`if: failure()` step (`scripts/align-report.mjs`, which needs no installed
+packages, so it still reports a failed `npm ci`). The player shows that message
+within one poll instead of waiting out its ten-minute limit.
+
+**Token expiry.** A fine-grained PAT expires (30 days unless you pick
+otherwise). When it does, GitHub answers 401 and the player says the token needs
+renewing. Songs are not marked failed for it, so they align on their next open
+once the new token is deployed.
+
+**Re-aligning existing songs.** Maps record the `ALIGNER_VERSION` that made them
+(`align/align.py`, mirrored in `features/player/data/alignerVersion.ts`). Bump
+it when a change makes maps measurably better: each song with an older map is
+re-aligned once per device when opened, and plays on its old map until the new
+one lands. Manual anchors are passed to the re-run.
+
 **Worth knowing.** GitHub scopes Actions to building, testing and deploying the
 repository's own project. Using runners as a compute backend for app traffic is
 outside that, which is fine at personal-project volume and a real risk at
