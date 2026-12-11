@@ -29,9 +29,12 @@ export function KeyRow({
           >
             <span
               className={cn(
-                "flex h-11 min-w-12 items-center justify-center gap-1.5 rounded-md px-2.5 font-semibold",
+                "flex h-11 min-w-12 items-center justify-center gap-1.5 rounded-md px-2.5 font-semibold transition-[scale] motion-reduce:transition-none",
                 main.length > 1 || alt.length > 1 ? "text-[13px]" : "text-lg",
-                isPressed ? "text-ground" : "bg-fill",
+                // Down fast, back on a spring.
+                isPressed
+                  ? "text-ground duration-75 [scale:1.12] motion-reduce:[scale:1]"
+                  : "bg-fill duration-500 [transition-timing-function:var(--spring-bouncy)]",
               )}
               style={
                 isPressed ? { backgroundColor: oklchColor(cssVar) } : undefined

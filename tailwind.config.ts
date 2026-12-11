@@ -41,6 +41,8 @@ const config: Config = {
           DEFAULT: themed("accent"),
           wash: themed("accent-wash"),
         },
+        /** A switch that is on. */
+        on: themed("on"),
         /** Rhythm-mode highway: one hue per bass string, E to G. */
         string: {
           e: "oklch(var(--string-e) / <alpha-value>)",
@@ -62,11 +64,11 @@ const config: Config = {
       },
       borderRadius: {
         /** Fields and keycaps. */
-        md: "12px",
+        md: "14px",
         /** Grouped lists. */
-        lg: "16px",
-        /** Sheets and the transport. */
-        xl: "26px",
+        lg: "22px",
+        /** Sheets. */
+        xl: "34px",
       },
       boxShadow: {
         float: "var(--shadow-float)",

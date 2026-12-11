@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, ExternalLink, Loader2, Plus, Search, X } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonVariants } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import {
   Dialog,
@@ -14,7 +14,6 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
-  DialogClose,
 } from "@/components/ui/Dialog";
 import { cn } from "@/lib/cn";
 import {
@@ -31,10 +30,7 @@ import { putBackingAudio } from "@/features/player/data/audioStore";
 import { queueAlignment } from "@/features/player/data/alignmentQueue";
 import { Select } from "@/components/ui/Select";
 import type { YouTubeSearchResult } from "@/lib/youtube/types";
-import type {
-  SongsterrSong,
-  SongsterrTrack,
-} from "@/lib/songsterr/types";
+import type { SongsterrSong, SongsterrTrack } from "@/lib/songsterr/types";
 import { tuningLabel } from "@/lib/songsterr/tuning";
 import type { Song } from "../types/song";
 import { formatDuration } from "./formatDuration";
@@ -45,7 +41,7 @@ const overlayVariants = {
 };
 
 const modalVariants = {
-  hidden: { opacity: 0, y: 14, scale: 0.98 },
+  hidden: { opacity: 0, y: 24, scale: 0.94 },
   show: { opacity: 1, y: 0, scale: 1 },
 };
 
@@ -87,7 +83,9 @@ function looksLikeSongsterrLink(value: string): boolean {
 }
 
 /** Songsterr rates tabs 1-5; the library only models three bands. */
-function difficultyFromSongsterr(value?: number): Song["difficulty"] | undefined {
+function difficultyFromSongsterr(
+  value?: number,
+): Song["difficulty"] | undefined {
   if (value === undefined) return undefined;
   if (value <= 2) return "beginner";
   if (value <= 3) return "intermediate";
@@ -95,7 +93,10 @@ function difficultyFromSongsterr(value?: number): Song["difficulty"] | undefined
 }
 
 function titleFromFileName(name: string): string {
-  return name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim();
+  return name
+    .replace(/\.[^/.]+$/, "")
+    .replace(/[_-]+/g, " ")
+    .trim();
 }
 
 function decodeHtmlEntities(value: string): string {
@@ -236,7 +237,9 @@ function SourceSection({
       )}
     >
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-[17px] font-semibold tracking-[-0.015em]">{title}</h3>
+        <h3 className="text-[17px] font-semibold tracking-[-0.015em]">
+          {title}
+        </h3>
         <Button
           type="button"
           variant="plain"
@@ -292,7 +295,7 @@ function SourceSection({
 const RESULT_LIST =
   "max-h-[188px] overflow-y-auto rounded-lg border border-rule";
 const RESULT_ROW =
-  "flex min-h-[60px] w-full items-center gap-3.5 border-b border-rule px-3.5 py-2 text-left last:border-b-0 hover:bg-fill/60 focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-accent";
+  "press press-row flex min-h-[60px] w-full items-center gap-3.5 border-b border-rule px-3.5 py-2 text-left last:border-b-0 hover:bg-fill/60 focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-accent";
 
 function SearchSkeletonRows({ count = 3 }: { count?: number }) {
   return (
@@ -485,9 +488,7 @@ function SuccessState() {
       </motion.div>
       <div className="space-y-1">
         <p className="text-2xl font-bold tracking-[-0.026em]">Ready</p>
-        <p className="text-[15px] text-ink-muted">
-          Opening the player.
-        </p>
+        <p className="text-[15px] text-ink-muted">Opening the player.</p>
       </div>
     </motion.div>
   );
@@ -500,17 +501,21 @@ export function ImportSongDialog() {
   const [tabFiles, setTabFiles] = useState<File[]>([]);
   const [audioFiles, setAudioFiles] = useState<File[]>([]);
   const [youtubeQuery, setYoutubeQuery] = useState("");
-  const [youtubeResults, setYoutubeResults] = useState<YouTubeSearchResult[]>([]);
+  const [youtubeResults, setYoutubeResults] = useState<YouTubeSearchResult[]>(
+    [],
+  );
   const [selectedYoutube, setSelectedYoutube] =
     useState<YouTubeSearchResult | null>(null);
   const [youtubeSearching, setYoutubeSearching] = useState(false);
-  const [youtubeDownloadingId, setYoutubeDownloadingId] = useState<string | null>(
-    null,
-  );
+  const [youtubeDownloadingId, setYoutubeDownloadingId] = useState<
+    string | null
+  >(null);
   const [youtubeError, setYoutubeError] = useState<string | null>(null);
   const [songsterrQuery, setSongsterrQuery] = useState("");
   const [songsterrResults, setSongsterrResults] = useState<SongsterrSong[]>([]);
-  const [songsterrSong, setSongsterrSong] = useState<SongsterrSong | null>(null);
+  const [songsterrSong, setSongsterrSong] = useState<SongsterrSong | null>(
+    null,
+  );
   const [songsterrTrackIndex, setSongsterrTrackIndex] = useState<number | null>(
     null,
   );
@@ -525,11 +530,11 @@ export function ImportSongDialog() {
   /** Ignore a download that finished after the user picked a different song. */
   const songsterrDownloadIdRef = useRef<number | null>(null);
 
-  const ready =
-    tabFiles.length > 0 && audioFiles.length > 0 && !tabDownloading;
+  const ready = tabFiles.length > 0 && audioFiles.length > 0 && !tabDownloading;
   const songsterrTrack: SongsterrTrack | null =
-    songsterrSong?.tracks.find((track) => track.index === songsterrTrackIndex) ??
-    null;
+    songsterrSong?.tracks.find(
+      (track) => track.index === songsterrTrackIndex,
+    ) ?? null;
 
   function reset() {
     setTabFiles([]);
@@ -732,7 +737,9 @@ export function ImportSongDialog() {
         const body = (await response.json().catch(() => null)) as {
           error?: string;
         } | null;
-        throw new Error(body?.error ?? `Download failed with ${response.status}.`);
+        throw new Error(
+          body?.error ?? `Download failed with ${response.status}.`,
+        );
       }
 
       const blob = await response.blob();
@@ -783,7 +790,8 @@ export function ImportSongDialog() {
         results?: SongsterrSong[];
         error?: string;
       };
-      if (!response.ok) throw new Error(body.error ?? "Songsterr search failed.");
+      if (!response.ok)
+        throw new Error(body.error ?? "Songsterr search failed.");
 
       setSongsterrSong(null);
       setSongsterrTrackIndex(null);
@@ -872,16 +880,20 @@ export function ImportSongDialog() {
           error?: string;
           details?: string;
         } | null;
-        throw new Error(body?.error ?? `Download failed with ${response.status}.`);
+        throw new Error(
+          body?.error ?? `Download failed with ${response.status}.`,
+        );
       }
 
       const blob = await response.blob();
       const fileName =
-        fileNameFromContentDisposition(response.headers.get("Content-Disposition")) ??
-        `${result.videoId}.m4a`;
+        fileNameFromContentDisposition(
+          response.headers.get("Content-Disposition"),
+        ) ?? `${result.videoId}.m4a`;
       setAudioFiles([
         new File([blob], fileName, {
-          type: blob.type || response.headers.get("Content-Type") || "audio/mp4",
+          type:
+            blob.type || response.headers.get("Content-Type") || "audio/mp4",
         }),
       ]);
     } catch (err) {
@@ -914,7 +926,7 @@ export function ImportSongDialog() {
           <DialogPortal forceMount>
             <DialogPrimitive.Overlay asChild forceMount>
               <motion.div
-                className="fixed inset-0 z-50 bg-black/35"
+                className="fixed inset-0 z-50 bg-black/25"
                 variants={overlayVariants}
                 initial="hidden"
                 animate="show"
@@ -925,272 +937,305 @@ export function ImportSongDialog() {
             <DialogPrimitive.Content asChild forceMount>
               <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4 focus:outline-none">
                 <motion.div
-                  className="pointer-events-auto relative max-h-[92dvh] w-full max-w-[600px] overflow-y-auto rounded-xl bg-paper-raised shadow-float"
+                  className="glass glass-thick pointer-events-auto flex max-h-[92dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-xl"
                   variants={modalVariants}
                   initial="hidden"
                   animate="show"
                   exit="hidden"
-                  transition={{ duration: 0.2, ease: "easeOut" }}
+                  transition={{ type: "spring", duration: 0.45, bounce: 0.2 }}
                 >
-                {stage === "compose" && (
-                  <DialogPrimitive.Close
-                    className="absolute right-5 top-5 z-10 grid h-11 w-11 place-items-center rounded-full bg-fill text-ink hover:bg-track focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent"
-                    aria-label="Close"
-                  >
-                    <X className="h-4 w-4" />
-                  </DialogPrimitive.Close>
-                )}
-
-                <AnimatePresence mode="wait">
-                  {stage === "generating" ? (
-                    <GeneratingState />
-                  ) : stage === "success" ? (
-                    <SuccessState />
-                  ) : (
-                    <motion.div
-                      key="compose"
-                      layout
-                      className="grid gap-4 p-6 sm:p-8"
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.18, ease: "easeOut" }}
+                  {stage === "compose" && (
+                    <DialogPrimitive.Close
+                      className={buttonVariants({
+                        variant: "secondary",
+                        size: "icon",
+                        className: "!absolute right-5 top-5 z-10",
+                      })}
+                      aria-label="Close"
                     >
-                      <DialogHeader>
-                        <DialogTitle>Add a song</DialogTitle>
-                      </DialogHeader>
-
-        <SourceSection
-          title="Tab"
-          hint="Guitar Pro 1–8 or PowerTab"
-          accept={TAB_EXTENSIONS.join(",")}
-          allowed={TAB_EXTENSIONS}
-          files={tabFiles}
-          onFiles={(files) => {
-            songsterrDownloadIdRef.current = null;
-            setTabDownloading(false);
-            setTabError(null);
-            setTabPartIds([]);
-            setTabFiles(files);
-          }}
-          busy={tabDownloading}
-          needed={
-            tabFiles.length === 0 &&
-            !tabDownloading &&
-            (audioFiles.length > 0 || Boolean(songsterrSong))
-          }
-        >
-          <SearchField
-            label="Search Songsterr"
-            placeholder="Songsterr song or link"
-            value={songsterrQuery}
-            onChange={setSongsterrQuery}
-            onSubmit={() => void handleSongsterrLookup()}
-            loading={songsterrLoading}
-          />
-
-          {songsterrError && (
-            <p className="text-sm text-accent" role="alert">
-              {songsterrError}
-            </p>
-          )}
-
-          {songsterrLoading && songsterrResults.length === 0 && (
-            <SearchSkeletonRows />
-          )}
-
-          {songsterrResults.length > 0 && (
-            <div className={RESULT_LIST}>
-              {songsterrResults.map((result) => {
-                const bass = result.tracks.find((t) => t.family === "bass");
-                return (
-                  <button
-                    key={result.songId}
-                    type="button"
-                    onClick={() => void handleSongsterrPick(result)}
-                    className={RESULT_ROW}
-                  >
-                    <ResultText
-                      title={result.title}
-                      detail={`${result.artist}${
-                        bass ? ` · Bass ${tuningLabel(bass.tuning) ?? ""}` : ""
-                      }`}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {songsterrSong && (
-            <div className="rounded-lg border border-rule">
-              <div className="flex min-h-[60px] items-center gap-3.5 px-3.5 py-2">
-                <ResultText
-                  selected
-                  title={songsterrSong.title}
-                  detail={songsterrSong.artist}
-                />
-                <SourceLink href={songsterrSong.url} label="Open on Songsterr" />
-              </div>
-
-              {songsterrSong.tracks.length > 0 && (
-                <label className="flex min-h-[52px] items-center justify-between gap-4 border-t border-rule px-3.5 text-[15px]">
-                  Part
-                  <Select
-                    variant="plain"
-                    value={songsterrTrackIndex ?? ""}
-                    onChange={(e) =>
-                      setSongsterrTrackIndex(
-                        e.target.value === "" ? null : Number(e.target.value),
-                      )
-                    }
-                    className="max-w-[75%]"
-                  >
-                    {songsterrSong.tracks.map((track) => (
-                      <option key={track.index} value={track.index}>
-                        {track.name === track.instrument
-                          ? track.name
-                          : `${track.name} · ${track.instrument}`}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-              )}
-
-              {songsterrTrack && (
-                <p className="border-t border-rule px-3.5 py-2.5 text-[13px] text-ink-muted">
-                  {tuningLabel(songsterrTrack.tuning) ?? "No tuning"}
-                  {songsterrTrack.difficulty
-                    ? ` · Difficulty ${songsterrTrack.difficulty} of 5`
-                    : ""}
-                </p>
-              )}
-
-              {tabError && (
-                <div className="flex items-center justify-between gap-3 border-t border-rule px-3.5 py-2">
-                  <p className="text-sm text-accent" role="alert">
-                    {tabError}
-                  </p>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => void downloadSongsterrTab(songsterrSong)}
-                    disabled={tabDownloading}
-                  >
-                    Try again
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-        </SourceSection>
-
-        <SourceSection
-          title="Recording"
-          hint="MP3, M4A, FLAC or WAV"
-          accept={AUDIO_EXTENSIONS.join(",")}
-          allowed={AUDIO_EXTENSIONS}
-          multiple
-          files={audioFiles}
-          onFiles={setAudioFiles}
-          busy={Boolean(youtubeDownloadingId)}
-          needed={
-            audioFiles.length === 0 && !youtubeDownloadingId && tabFiles.length > 0
-          }
-        >
-          <SearchField
-            label="Search YouTube"
-            placeholder="YouTube song or artist"
-            value={youtubeQuery}
-            onChange={setYoutubeQuery}
-            onSubmit={() => void handleYoutubeSearch()}
-            loading={youtubeSearching}
-          />
-
-          {youtubeError && (
-            <p className="text-sm text-accent" role="alert">
-              {youtubeError}
-            </p>
-          )}
-
-          {youtubeSearching && youtubeResults.length === 0 && (
-            <SearchSkeletonRows />
-          )}
-
-          {youtubeResults.length > 0 && (
-            <div className={RESULT_LIST}>
-              {youtubeResults.map((result) => {
-                const selected = selectedYoutube?.videoId === result.videoId;
-                const detail = [
-                  decodeHtmlEntities(result.channelTitle),
-                  result.durationSec ? formatDuration(result.durationSec) : null,
-                  formatPublishedDate(result.publishedAt),
-                ]
-                  .filter(Boolean)
-                  .join(" · ");
-                return (
-                  <button
-                    key={result.videoId}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => void handleYoutubeSelect(result)}
-                    className={RESULT_ROW}
-                  >
-                    <span className="h-10 w-[71px] shrink-0 overflow-hidden rounded-[8px] bg-fill">
-                      {result.thumbnailUrl && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={result.thumbnailUrl}
-                          alt=""
-                          className="h-full w-full object-cover"
-                        />
-                      )}
-                    </span>
-                    <ResultText
-                      selected={selected}
-                      title={decodeHtmlEntities(result.title)}
-                      detail={detail}
-                    />
-                    {youtubeDownloadingId === result.videoId ? (
-                      <Loader2 className="h-5 w-5 shrink-0 animate-spin text-ink-muted" />
-                    ) : (
-                      selected && (
-                        <Check className="h-5 w-5 shrink-0 text-accent" />
-                      )
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {selectedYoutube && !audioFiles.length && !youtubeDownloadingId && (
-            <p className="text-sm leading-5 text-accent">
-              That audio could not be downloaded. Pick another result or choose a
-              file.
-            </p>
-          )}
-        </SourceSection>
-
-        {error && (
-          <p className="text-sm text-accent" role="alert">
-            {error}
-          </p>
-        )}
-
-                      <DialogFooter>
-                        <DialogClose asChild>
-                          <Button variant="secondary">Cancel</Button>
-                        </DialogClose>
-                        <Button onClick={handleFinish} disabled={!ready || busy}>
-                          {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                          Add song
-                        </Button>
-                      </DialogFooter>
-                    </motion.div>
+                      <X className="h-5 w-5" strokeWidth={2} />
+                    </DialogPrimitive.Close>
                   )}
-                </AnimatePresence>
+
+                  <div className="min-h-0 overflow-y-auto overscroll-contain">
+                    <AnimatePresence mode="wait">
+                      {stage === "generating" ? (
+                        <GeneratingState />
+                      ) : stage === "success" ? (
+                        <SuccessState />
+                      ) : (
+                        <motion.div
+                          key="compose"
+                          layout
+                          className="grid gap-4 p-6 sm:p-7"
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.18, ease: "easeOut" }}
+                        >
+                          <DialogHeader>
+                            <DialogTitle>Add a song</DialogTitle>
+                          </DialogHeader>
+
+                          <SourceSection
+                            title="Tab"
+                            hint="Guitar Pro 1–8 or PowerTab"
+                            accept={TAB_EXTENSIONS.join(",")}
+                            allowed={TAB_EXTENSIONS}
+                            files={tabFiles}
+                            onFiles={(files) => {
+                              songsterrDownloadIdRef.current = null;
+                              setTabDownloading(false);
+                              setTabError(null);
+                              setTabPartIds([]);
+                              setTabFiles(files);
+                            }}
+                            busy={tabDownloading}
+                            needed={
+                              tabFiles.length === 0 &&
+                              !tabDownloading &&
+                              (audioFiles.length > 0 || Boolean(songsterrSong))
+                            }
+                          >
+                            <SearchField
+                              label="Search Songsterr"
+                              placeholder="Songsterr song or link"
+                              value={songsterrQuery}
+                              onChange={setSongsterrQuery}
+                              onSubmit={() => void handleSongsterrLookup()}
+                              loading={songsterrLoading}
+                            />
+
+                            {songsterrError && (
+                              <p className="text-sm text-accent" role="alert">
+                                {songsterrError}
+                              </p>
+                            )}
+
+                            {songsterrLoading &&
+                              songsterrResults.length === 0 && (
+                                <SearchSkeletonRows />
+                              )}
+
+                            {songsterrResults.length > 0 && (
+                              <div className={RESULT_LIST}>
+                                {songsterrResults.map((result) => {
+                                  const bass = result.tracks.find(
+                                    (t) => t.family === "bass",
+                                  );
+                                  return (
+                                    <button
+                                      key={result.songId}
+                                      type="button"
+                                      onClick={() =>
+                                        void handleSongsterrPick(result)
+                                      }
+                                      className={RESULT_ROW}
+                                    >
+                                      <ResultText
+                                        title={result.title}
+                                        detail={`${result.artist}${
+                                          bass
+                                            ? ` · Bass ${tuningLabel(bass.tuning) ?? ""}`
+                                            : ""
+                                        }`}
+                                      />
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {songsterrSong && (
+                              <div className="rounded-lg border border-rule">
+                                <div className="flex min-h-[60px] items-center gap-3.5 px-3.5 py-2">
+                                  <ResultText
+                                    selected
+                                    title={songsterrSong.title}
+                                    detail={songsterrSong.artist}
+                                  />
+                                  <SourceLink
+                                    href={songsterrSong.url}
+                                    label="Open on Songsterr"
+                                  />
+                                </div>
+
+                                {songsterrSong.tracks.length > 0 && (
+                                  <div className="flex min-h-[52px] items-center justify-between gap-4 border-t border-rule px-3.5 text-[15px]">
+                                    Part
+                                    <Select
+                                      variant="plain"
+                                      aria-label="Part"
+                                      value={songsterrTrackIndex ?? -1}
+                                      onChange={setSongsterrTrackIndex}
+                                      className="max-w-[75%]"
+                                      options={songsterrSong.tracks.map(
+                                        (track) => ({
+                                          value: track.index,
+                                          label:
+                                            track.name === track.instrument
+                                              ? track.name
+                                              : `${track.name} · ${track.instrument}`,
+                                        }),
+                                      )}
+                                    />
+                                  </div>
+                                )}
+
+                                {songsterrTrack && (
+                                  <p className="border-t border-rule px-3.5 py-2.5 text-[13px] text-ink-muted">
+                                    {tuningLabel(songsterrTrack.tuning) ??
+                                      "No tuning"}
+                                    {songsterrTrack.difficulty
+                                      ? ` · Difficulty ${songsterrTrack.difficulty} of 5`
+                                      : ""}
+                                  </p>
+                                )}
+
+                                {tabError && (
+                                  <div className="flex items-center justify-between gap-3 border-t border-rule px-3.5 py-2">
+                                    <p
+                                      className="text-sm text-accent"
+                                      role="alert"
+                                    >
+                                      {tabError}
+                                    </p>
+                                    <Button
+                                      type="button"
+                                      variant="secondary"
+                                      size="sm"
+                                      onClick={() =>
+                                        void downloadSongsterrTab(songsterrSong)
+                                      }
+                                      disabled={tabDownloading}
+                                    >
+                                      Try again
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </SourceSection>
+
+                          <SourceSection
+                            title="Recording"
+                            hint="MP3, M4A, FLAC or WAV"
+                            accept={AUDIO_EXTENSIONS.join(",")}
+                            allowed={AUDIO_EXTENSIONS}
+                            multiple
+                            files={audioFiles}
+                            onFiles={setAudioFiles}
+                            busy={Boolean(youtubeDownloadingId)}
+                            needed={
+                              audioFiles.length === 0 &&
+                              !youtubeDownloadingId &&
+                              tabFiles.length > 0
+                            }
+                          >
+                            <SearchField
+                              label="Search YouTube"
+                              placeholder="YouTube song or artist"
+                              value={youtubeQuery}
+                              onChange={setYoutubeQuery}
+                              onSubmit={() => void handleYoutubeSearch()}
+                              loading={youtubeSearching}
+                            />
+
+                            {youtubeError && (
+                              <p className="text-sm text-accent" role="alert">
+                                {youtubeError}
+                              </p>
+                            )}
+
+                            {youtubeSearching &&
+                              youtubeResults.length === 0 && (
+                                <SearchSkeletonRows />
+                              )}
+
+                            {youtubeResults.length > 0 && (
+                              <div className={RESULT_LIST}>
+                                {youtubeResults.map((result) => {
+                                  const selected =
+                                    selectedYoutube?.videoId === result.videoId;
+                                  const detail = [
+                                    decodeHtmlEntities(result.channelTitle),
+                                    result.durationSec
+                                      ? formatDuration(result.durationSec)
+                                      : null,
+                                    formatPublishedDate(result.publishedAt),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ");
+                                  return (
+                                    <button
+                                      key={result.videoId}
+                                      type="button"
+                                      aria-pressed={selected}
+                                      onClick={() =>
+                                        void handleYoutubeSelect(result)
+                                      }
+                                      className={RESULT_ROW}
+                                    >
+                                      <span className="h-10 w-[71px] shrink-0 overflow-hidden rounded-[8px] bg-fill">
+                                        {result.thumbnailUrl && (
+                                          // eslint-disable-next-line @next/next/no-img-element
+                                          <img
+                                            src={result.thumbnailUrl}
+                                            alt=""
+                                            className="h-full w-full object-cover"
+                                          />
+                                        )}
+                                      </span>
+                                      <ResultText
+                                        selected={selected}
+                                        title={decodeHtmlEntities(result.title)}
+                                        detail={detail}
+                                      />
+                                      {youtubeDownloadingId ===
+                                      result.videoId ? (
+                                        <Loader2 className="h-5 w-5 shrink-0 animate-spin text-ink-muted" />
+                                      ) : (
+                                        selected && (
+                                          <Check className="h-5 w-5 shrink-0 text-accent" />
+                                        )
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {selectedYoutube &&
+                              !audioFiles.length &&
+                              !youtubeDownloadingId && (
+                                <p className="text-sm leading-5 text-accent">
+                                  That audio could not be downloaded. Pick
+                                  another result or choose a file.
+                                </p>
+                              )}
+                          </SourceSection>
+
+                          {error && (
+                            <p className="text-sm text-accent" role="alert">
+                              {error}
+                            </p>
+                          )}
+
+                          <DialogFooter>
+                            <Button
+                              onClick={handleFinish}
+                              disabled={!ready || busy}
+                            >
+                              {busy && (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              )}
+                              Add song
+                            </Button>
+                          </DialogFooter>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
                 </motion.div>
               </div>
             </DialogPrimitive.Content>

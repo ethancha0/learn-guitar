@@ -60,7 +60,7 @@ export function DeleteSongDialog({ song }: { song: Song }) {
           aria-label={`Delete ${song.title}`}
           title="Delete"
           className={cn(
-            "grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-fill hover:text-ink",
+            "press grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-ink/[0.07] hover:text-ink",
             "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-accent",
             // Revealed on hover with a pointer, always drawn on touch.
             "md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:data-[state=open]:opacity-100",
@@ -70,11 +70,11 @@ export function DeleteSongDialog({ song }: { song: Song }) {
         </button>
       </DialogTrigger>
 
-      <DialogContent className="max-w-md" showClose={!busy}>
+      <DialogContent className="max-w-[340px]" showClose={false}>
         <DialogHeader>
           <DialogTitle>Delete this song?</DialogTitle>
           <DialogDescription>
-            {song.title} — {song.artist}
+            {song.title}, {song.artist}
           </DialogDescription>
         </DialogHeader>
 
@@ -98,10 +98,10 @@ export function DeleteSongDialog({ song }: { song: Song }) {
           <Button
             onClick={handleDelete}
             disabled={busy}
-            className="bg-accent text-paper"
+            className="bg-accent text-white dark:text-paper"
           >
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-            Delete song
+            Delete
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -25,7 +25,10 @@ export function Message({
       {backToLibrary && (
         <Link
           href="/library"
-          className={buttonVariants({ variant: "secondary", className: "mt-4" })}
+          className={buttonVariants({
+            variant: "secondary",
+            className: "mt-4",
+          })}
         >
           Back to library
         </Link>

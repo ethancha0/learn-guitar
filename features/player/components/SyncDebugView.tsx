@@ -63,6 +63,11 @@ function fmt(sec: number): string {
   return `${m}:${s.toFixed(2).padStart(5, "0")}`;
 }
 
+const CLICK_MODES = (["off", "bars", "beats"] as const).map((value) => ({
+  value,
+  label: value,
+}));
+
 function residualColour(absMs: number): string {
   if (absMs < 40) return "#4FB8FF";
   if (absMs < 100) return "#fbbf24";
@@ -88,7 +93,7 @@ export function SyncDebugView({ songId }: { songId: string }) {
   const [pxPerSec, setPxPerSec] = useState(80);
   const [rate, setRate] = useState(1);
   const [volume, setVolume] = useState(0.85);
-  const [clickMode, setClickMode] = useState<"off" | "bars" | "beats">("off");
+  const [clickMode, setClickMode] = useState<(typeof CLICK_MODES)[number]["value"]>("off");
   const [clickVol] = useState(0.4);
   const [playing, setPlaying] = useState(false);
   const [posSec, setPosSec] = useState(0);
@@ -620,13 +625,12 @@ export function SyncDebugView({ songId }: { songId: string }) {
 
             <label className="flex items-center gap-1">
               Speed
-              <Select value={rate} onChange={(e) => setRate(Number(e.target.value))}>
-                {[0.25, 0.5, 0.75, 1].map((v) => (
-                  <option key={v} value={v}>
-                    {v}x
-                  </option>
-                ))}
-              </Select>
+              <Select
+                aria-label="Speed"
+                value={rate}
+                onChange={setRate}
+                options={[0.25, 0.5, 0.75, 1].map((v) => ({ value: v, label: `${v}x` }))}
+              />
             </label>
 
             <label className="flex items-center gap-1">
@@ -646,15 +650,11 @@ export function SyncDebugView({ songId }: { songId: string }) {
             <label className="flex items-center gap-1">
               Click
               <Select
+                aria-label="Click"
                 value={clickMode}
-                onChange={(e) =>
-                  setClickMode(e.target.value as "off" | "bars" | "beats")
-                }
-              >
-                <option value="off">off</option>
-                <option value="bars">bars</option>
-                <option value="beats">beats</option>
-              </Select>
+                onChange={setClickMode}
+                options={CLICK_MODES}
+              />
             </label>
           </div>
 

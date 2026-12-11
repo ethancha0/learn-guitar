@@ -1,9 +1,13 @@
-import { Pause, Play, SkipBack } from "lucide-react";
+import { SkipBack } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { PlayPauseSymbol } from "@/components/ui/PlayPauseSymbol";
 import { Select } from "@/components/ui/Select";
 import { formatDuration } from "@/features/library/components/formatDuration";
 
-const SPEEDS = [0.5, 0.75, 1, 1.25];
+const SPEEDS = [0.5, 0.75, 1, 1.25].map((value) => ({
+  value,
+  label: `${value * 100}%`,
+}));
 
 /**
  * The player's transport trimmed to what matters mid-run. Position is a readout
@@ -33,7 +37,7 @@ export function PracticeTransport({
     <div
       role="group"
       aria-label="Playback"
-      className="mx-auto flex w-full max-w-[1040px] shrink-0 items-center gap-2 rounded-[28px] bg-paper-raised px-4 py-3 shadow-float"
+      className="mx-auto flex w-full max-w-[1040px] shrink-0 items-center gap-2 glass rounded-full px-3 py-2.5"
     >
       <Button
         variant="ghost"
@@ -48,22 +52,18 @@ export function PracticeTransport({
         size="icon"
         aria-label={playing ? "Pause" : "Play"}
         onClick={onTogglePlay}
-        className="h-[52px] w-[52px] active:scale-[0.97]"
+        className="h-14 w-14"
       >
-        {playing ? (
-          <Pause className="h-6 w-6 fill-current" strokeWidth={0} />
-        ) : (
-          <Play className="ml-0.5 h-6 w-6 fill-current" strokeWidth={1} />
-        )}
+        <PlayPauseSymbol playing={playing} />
       </Button>
 
       <div className="flex min-w-0 flex-1 items-center gap-3 px-3 text-[13px]">
         <span className="w-9 font-semibold">
           {formatDuration(Math.max(0, positionSec))}
         </span>
-        <div className="h-1 flex-1 overflow-hidden rounded-full bg-track">
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-track">
           <div
-            className="h-full rounded-full bg-accent"
+            className="h-full bg-accent"
             style={{ width: `${progress * 100}%` }}
           />
         </div>
@@ -75,14 +75,9 @@ export function PracticeTransport({
       <Select
         aria-label="Speed"
         value={speed}
-        onChange={(e) => onSpeedChange(Number(e.target.value))}
-      >
-        {SPEEDS.map((v) => (
-          <option key={v} value={v}>
-            {v * 100}%
-          </option>
-        ))}
-      </Select>
+        onChange={onSpeedChange}
+        options={SPEEDS}
+      />
     </div>
   );
 }

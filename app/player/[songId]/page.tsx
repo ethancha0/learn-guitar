@@ -109,28 +109,25 @@ export default function PlayerPage({
   }
 
   const tempo = song.bpm ? `${song.bpm} bpm` : undefined;
-  const facts = [tempo, scoreMeta.metre, scoreMeta.tuning].filter(
-    (fact): fact is string => Boolean(fact),
-  );
+  const join = (...parts: (string | null | undefined)[]) =>
+    parts.filter(Boolean).join(" · ");
+  const heading = {
+    title: song.title,
+    subtitle: join(song.artist, tempo, scoreMeta.metre, scoreMeta.tuning),
+    mobileSubtitle: join(tempo, scoreMeta.tuning) || undefined,
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <SongBar
-        songId={songId}
-        title={song.title}
-        subtitle={song.artist}
-        mobileSubtitle={
-          [tempo, scoreMeta.tuning].filter(Boolean).join(" · ") || undefined
-        }
-        view="score"
-      />
+      {/* The player draws the bar itself, with its own controls in it. */}
+      {!song.tabData && <SongBar songId={songId} {...heading} view="score" />}
 
       {song.tabData ? (
         <AlphaTabPlayer
           songId={songId}
           tabData={song.tabData}
           onScoreMeta={handleScoreMeta}
-          facts={facts}
+          heading={heading}
           initialLoopRange={initialLoopRange}
         />
       ) : accountLoadError ? (

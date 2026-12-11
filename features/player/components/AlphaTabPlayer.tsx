@@ -4,15 +4,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Music,
-  Pause,
-  Play,
   Printer,
   SkipBack,
   SlidersHorizontal,
   Timer,
 } from "lucide-react";
 import { Button, engagedKey } from "@/components/ui/Button";
+import { AnimatePresence } from "motion/react";
+import { SongBar } from "@/components/layout/SongBar";
+import { PlayPauseSymbol } from "@/components/ui/PlayPauseSymbol";
 import { Select } from "@/components/ui/Select";
+import { SymbolSwap } from "@/components/ui/SymbolSwap";
 import { Slider } from "@/components/ui/Slider";
 import { cn } from "@/lib/cn";
 import { useIsDark } from "@/lib/useIsDark";
@@ -158,6 +160,9 @@ function formatMs(ms: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+/** Height the song bar covers at the top of the score. */
+const SONG_BAR_PX = 76;
+
 function LoadingScoreOverlay({
   title,
   detail,
@@ -174,13 +179,7 @@ function LoadingScoreOverlay({
       aria-live="polite"
     >
       <div className="relative flex w-full max-w-md flex-col items-center gap-5 text-center">
-        <div
-          className={cn(
-            "sync-loading-score",
-            error && "sync-loading-score-error",
-          )}
-          aria-hidden="true"
-        >
+        <div className="sync-loading-score" aria-hidden="true">
           <div className="sync-loading-staff">
             <span className="sync-loading-line" />
             <span className="sync-loading-line" />
@@ -194,9 +193,7 @@ function LoadingScoreOverlay({
           </div>
         </div>
         <div className="space-y-1.5">
-          <p className="text-xl font-bold tracking-[-0.02em]">
-            {title}
-          </p>
+          <p className="text-xl font-bold tracking-[-0.02em]">{title}</p>
           {detail && (
             <p className="text-[15px] leading-[22px] text-ink-muted">
               {detail}
@@ -218,8 +215,8 @@ interface AlphaTabPlayerProps {
    * knows these, and they arrive asynchronously as the score loads.
    */
   onScoreMeta?: (meta: ScoreMeta) => void;
-  /** Short facts for the score header: tempo, metre, tuning. */
-  facts?: string[];
+  /** What the song bar says. */
+  heading: { title: string; subtitle: string; mobileSubtitle?: string };
   /**
    * A bar range to loop as soon as the score is ready — e.g. "Loop bars
    * 13–16" from a rhythm-practice run summary. Applied once, on the first
@@ -248,7 +245,7 @@ export function AlphaTabPlayer({
   songId,
   tabData,
   onScoreMeta,
-  facts = [],
+  heading,
   initialLoopRange,
 }: AlphaTabPlayerProps) {
   // Held in a ref so a new callback identity from the parent can't restart the
@@ -267,12 +264,16 @@ export function AlphaTabPlayer({
   // Read by the position listener so a drag doesn't fight the playhead.
   const scrubbingRef = useRef(false);
   const offsetPersistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const backingPersistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const backingPersistTimer = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   // True while *we* are writing sync settings, so the same-tab change event we
   // just caused doesn't bounce back and overwrite state a drag is still editing.
   const selfWritingSyncRef = useRef(false);
 
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
   const [playerReady, setPlayerReady] = useState(false);
   const [audioMetaReady, setAudioMetaReady] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -341,9 +342,10 @@ export function AlphaTabPlayer({
   const [backingVol, setBackingVol] = useState(0.85);
   const [backingMuted, setBackingMuted] = useState(false);
   const [offsetMs, setOffsetMs] = useState(0);
-  const [storedSyncMap, setStoredSyncMap] = useState<StoredSyncMap | null>(null);
-  const [dtwStatus, setDtwStatus] =
-    useState<AudioSyncSettings["dtwStatus"]>();
+  const [storedSyncMap, setStoredSyncMap] = useState<StoredSyncMap | null>(
+    null,
+  );
+  const [dtwStatus, setDtwStatus] = useState<AudioSyncSettings["dtwStatus"]>();
   const [syncSettingsLoaded, setSyncSettingsLoaded] = useState(false);
   const [barTimeline, setBarTimeline] = useState<BarTimeline | null>(null);
 
@@ -543,6 +545,8 @@ export function AlphaTabPlayer({
             enableElementHighlighting: true,
             scrollElement: viewportRef.current ?? undefined,
             nativeBrowserSmoothScroll: true,
+            // Keeps the line being played clear of the floating song bar.
+            scrollOffsetY: -SONG_BAR_PX,
           },
         });
         apiRef.current = api;
@@ -561,7 +565,8 @@ export function AlphaTabPlayer({
         };
         if (process.env.NODE_ENV !== "production") {
           // Debug handle for manual sync inspection in the browser console.
-          (window as unknown as { __alphaTabApi?: unknown }).__alphaTabApi = api;
+          (window as unknown as { __alphaTabApi?: unknown }).__alphaTabApi =
+            api;
         }
 
         api.error.on((err: unknown) => {
@@ -752,10 +757,8 @@ export function AlphaTabPlayer({
     setTabOnlyState(nextTabOnly);
     applyDisplay({
       tabOnly: nextTabOnly,
-      scale:
-        scoreAppearance.scale * (isMobile ? MOBILE_NOTATION_SCALE : 1),
-      stretch:
-        scoreAppearance.stretch * (isMobile ? MOBILE_STRETCH_FORCE : 1),
+      scale: scoreAppearance.scale * (isMobile ? MOBILE_NOTATION_SCALE : 1),
+      stretch: scoreAppearance.stretch * (isMobile ? MOBILE_STRETCH_FORCE : 1),
       tabNumberSize: scoreAppearance.tabNumberSize,
       barNumberSize: scoreAppearance.barNumberSize,
       numberFontFamily: scoreAppearance.numberFontFamily,
@@ -851,7 +854,10 @@ export function AlphaTabPlayer({
             }
           })
           .catch((err) =>
-            console.error("[AlphaTabPlayer] could not decode the recording", err),
+            console.error(
+              "[AlphaTabPlayer] could not decode the recording",
+              err,
+            ),
           );
       }
 
@@ -1054,7 +1060,10 @@ export function AlphaTabPlayer({
     if (IS_DEV) {
       // Debug handles: the live instance, plus the class so the engine can be
       // rendered offline (see docs/sync-audit-2.md "verifying the synth").
-      const w = window as unknown as { __trackSynth?: unknown; __TrackSynth?: unknown };
+      const w = window as unknown as {
+        __trackSynth?: unknown;
+        __TrackSynth?: unknown;
+      };
       w.__trackSynth = synth;
       w.__TrackSynth = TrackSynth;
     }
@@ -1103,12 +1112,26 @@ export function AlphaTabPlayer({
     const audio = backingAudioRef.current;
     if (!audio) return;
     const sync = () => syncSynthPlayback();
-    for (const ev of ["play", "playing", "pause", "seeked", "ratechange", "ended"]) {
+    for (const ev of [
+      "play",
+      "playing",
+      "pause",
+      "seeked",
+      "ratechange",
+      "ended",
+    ]) {
       audio.addEventListener(ev, sync);
     }
     sync();
     return () => {
-      for (const ev of ["play", "playing", "pause", "seeked", "ratechange", "ended"]) {
+      for (const ev of [
+        "play",
+        "playing",
+        "pause",
+        "seeked",
+        "ratechange",
+        "ended",
+      ]) {
         audio.removeEventListener(ev, sync);
       }
     };
@@ -1223,7 +1246,8 @@ export function AlphaTabPlayer({
   useEffect(() => {
     return () => {
       if (offsetPersistTimer.current) clearTimeout(offsetPersistTimer.current);
-      if (backingPersistTimer.current) clearTimeout(backingPersistTimer.current);
+      if (backingPersistTimer.current)
+        clearTimeout(backingPersistTimer.current);
     };
   }, []);
 
@@ -1449,18 +1473,15 @@ export function AlphaTabPlayer({
     if (apiRef.current) apiRef.current.playbackSpeed = next;
   }, []);
 
-  const adjustSpeed = useCallback(
-    (direction: "slower" | "faster") => {
-      setSpeed((prev) => {
-        const delta =
-          direction === "slower" ? -SPEED_PERCENT_STEP : SPEED_PERCENT_STEP;
-        const next = percentToSpeed(speedToPercent(prev) + delta);
-        if (apiRef.current) apiRef.current.playbackSpeed = next;
-        return next;
-      });
-    },
-    [],
-  );
+  const adjustSpeed = useCallback((direction: "slower" | "faster") => {
+    setSpeed((prev) => {
+      const delta =
+        direction === "slower" ? -SPEED_PERCENT_STEP : SPEED_PERCENT_STEP;
+      const next = percentToSpeed(speedToPercent(prev) + delta);
+      if (apiRef.current) apiRef.current.playbackSpeed = next;
+      return next;
+    });
+  }, []);
 
   function selectTrack(index: number) {
     setSelectedTrack(index);
@@ -1654,7 +1675,7 @@ export function AlphaTabPlayer({
     <div className="flex items-center gap-3 px-0 text-[13px] md:px-3">
       <span className="w-9 shrink-0 font-semibold">{formatMs(positionMs)}</span>
       <Slider
-        tone="accent"
+        scrub
         min={0}
         max={durationMs || 1}
         value={Math.min(positionMs, durationMs || 1)}
@@ -1678,61 +1699,62 @@ export function AlphaTabPlayer({
   return (
     <div className="flex min-h-0 flex-1">
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <div className="mx-auto hidden w-full max-w-[1288px] shrink-0 items-center justify-between gap-6 px-6 pt-3 md:flex">
-          <div className="min-w-0">
-            {trackNames.length > 0 && (
-              <Select
-                variant="plain"
-                aria-label="Instrument"
-                value={selectedTrack}
-                onChange={(e) => selectTrack(Number(e.target.value))}
-                className="max-w-full"
-              >
-                {trackNames.map((name, i) => (
-                  <option key={i} value={i}>
-                    {name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-5 text-sm text-ink-muted">
-            {facts.map((fact) => (
-              <span key={fact}>{fact}</span>
-            ))}
-            <span className="flex items-center">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Tab only (hide standard notation)"
-                title="Tab only"
-                aria-pressed={tabOnly}
-                disabled={status !== "ready"}
-                className={cn("text-ink-muted", tabOnly && engagedKey)}
-                onClick={toggleTabOnly}
-              >
-                <Music className="h-5 w-5" strokeWidth={1.75} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Print"
-                title="Print"
-                disabled={status !== "ready"}
-                className="text-ink-muted"
-                onClick={printScore}
-              >
-                <Printer className="h-5 w-5" strokeWidth={1.75} />
-              </Button>
-            </span>
-          </div>
+        <div
+          aria-hidden
+          className="scroll-edge absolute inset-x-0 top-0 z-10 h-[calc(env(safe-area-inset-top)+92px)]"
+        />
+        {/* Out of flow: the score scrolls underneath. */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+          <SongBar
+            songId={songId}
+            {...heading}
+            view="score"
+            leading={
+              trackNames.length > 0 && (
+                <Select
+                  variant="glass"
+                  aria-label="Part"
+                  value={selectedTrack}
+                  onChange={selectTrack}
+                  options={trackNames.map((label, value) => ({ value, label }))}
+                  className="hidden md:inline-flex [&>button]:h-12"
+                />
+              )
+            }
+            actions={
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Tab only (hide standard notation)"
+                  title="Tab only"
+                  aria-pressed={tabOnly}
+                  disabled={status !== "ready"}
+                  className={cn(tabOnly && engagedKey)}
+                  onClick={toggleTabOnly}
+                >
+                  <Music className="h-5 w-5" strokeWidth={1.75} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Print"
+                  title="Print"
+                  disabled={status !== "ready"}
+                  onClick={printScore}
+                >
+                  <Printer className="h-5 w-5" strokeWidth={1.75} />
+                </Button>
+              </>
+            }
+          />
         </div>
 
         <div className="relative min-h-0 flex-1">
           {/* Isolated so alphaTab's cursors (z-index 1000) stay under our controls. */}
           <div
             ref={viewportRef}
-            className="isolate absolute inset-0 overflow-auto overscroll-contain pb-40 md:pb-32"
+            className="isolate absolute inset-0 overflow-auto overscroll-contain pb-48 pt-[calc(env(safe-area-inset-top)+76px)] md:pb-36"
             style={{ backgroundColor: scoreColors.sheetColor }}
           >
             {/* The padding sits outside the host: alphaTab sizes the sheet to
@@ -1758,20 +1780,20 @@ export function AlphaTabPlayer({
               aria-live="assertive"
               aria-label={`Count-in, ${countInLeft} to go`}
             >
-              <span className="flex h-28 w-28 items-center justify-center rounded-full bg-paper-raised text-6xl font-bold tracking-[-0.04em] text-accent shadow-float">
-                {countInLeft}
+              <span className="flex h-28 w-28 items-center justify-center glass rounded-full text-6xl font-bold tracking-[-0.04em] text-accent">
+                <SymbolSwap id={`${countInLeft}`}>{countInLeft}</SymbolSwap>
               </span>
             </div>
           )}
         </div>
 
-        {/* Floats over the score on desktop; on a phone it is docked to the
-            bottom edge, scrubber first, with the buttons under the thumb. */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 md:bottom-6 md:px-6">
+        {/* A glass capsule over the score; on a phone two rows, scrubber first,
+            with the buttons under the thumb. */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-20 px-2 md:bottom-5 md:px-5">
           <div
             role="group"
             aria-label="Playback"
-            className="pointer-events-auto mx-auto flex max-w-[1040px] flex-col border-t border-rule bg-paper-raised/85 px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl backdrop-saturate-150 md:flex-row md:items-center md:gap-2 md:rounded-[28px] md:border-0 md:px-4 md:py-3 md:shadow-float"
+            className="glass pointer-events-auto mx-auto flex max-w-[1040px] flex-col rounded-xl px-5 pb-3 pt-2 md:flex-row md:items-center md:gap-1.5 md:rounded-full md:px-3 md:py-2.5"
           >
             <div className="order-last flex items-center justify-between gap-2 md:contents">
               {/* Phone speed readout; the slider itself lives in the mixer. */}
@@ -1800,15 +1822,11 @@ export function AlphaTabPlayer({
                 }
                 disabled={controlsDisabled}
                 onClick={togglePlay}
-                className="h-16 w-16 active:scale-[0.97] md:h-[52px] md:w-[52px]"
+                className="h-16 w-16 md:h-14 md:w-14"
               >
                 {/* Playback is armed during the count-in, so the button reads
                     as "stop what's happening" rather than "start again". */}
-                {playing || countingIn ? (
-                  <Pause className="h-6 w-6 fill-current" strokeWidth={0} />
-                ) : (
-                  <Play className="ml-0.5 h-6 w-6 fill-current" strokeWidth={1} />
-                )}
+                <PlayPauseSymbol playing={playing || countingIn} />
               </Button>
 
               <div className="hidden min-w-0 flex-1 md:block">{scrubber}</div>
@@ -1852,7 +1870,7 @@ export function AlphaTabPlayer({
                 aria-label="Mixer"
                 title="Mixer"
                 aria-expanded={mixerOpen}
-                className={cn(mixerOpen && "bg-fill")}
+                className={cn(mixerOpen && "bg-ink/[0.09]")}
                 onClick={() => setMixerOpen((o) => !o)}
               >
                 <SlidersHorizontal className="h-5 w-5" strokeWidth={1.75} />
@@ -1885,44 +1903,47 @@ export function AlphaTabPlayer({
         </div>
       </div>
 
-      {mixerOpen && (
-        <Mixer
-          speedPercent={speedToPercent(speed)}
-          speedSliderPercent={speedToSliderPercent(speed)}
-          onSpeedPercent={(p) => changeSpeed(percentToSpeed(p))}
-          speedDisabled={controlsDisabled}
-          tabOnly={tabOnly}
-          onTabOnlyToggle={toggleTabOnly}
-          tabOnlyDisabled={status !== "ready"}
-          scoreAppearance={scoreAppearance}
-          scoreColors={scoreColors}
-          onScoreAppearance={updateScoreAppearance}
-          onScoreAppearanceReset={resetScoreAppearance}
-          countIn={countInEnabled}
-          onCountInToggle={toggleCountIn}
-          countInDisabled={controlsDisabled}
-          offsetMs={offsetMs}
-          onOffsetChange={handleOffsetChange}
-          onOffsetReset={handleOffsetReset}
-          onAutoAlign={handleAutoAlign}
-          autoAligning={autoAligning}
-          hasBacking={hasBacking}
-          backing={backingVol}
-          backingMuted={backingMuted}
-          onBacking={setBackingVol}
-          onBackingMute={setBackingMuted}
-          hasSynth={synthNoteCount > 0}
-          synth={synthVol}
-          synthMuted={synthMuted}
-          onSynth={setSynthVol}
-          onSynthMute={setSynthMuted}
-          synthTrackName={trackNames[selectedTrack]}
-          tracks={tracks}
-          shownTrackIndex={selectedTrack}
-          onShowTrack={selectTrack}
-          onClose={() => setMixerOpen(false)}
-        />
-      )}
+      <AnimatePresence>
+        {mixerOpen && (
+          <Mixer
+            key="mixer"
+            speedPercent={speedToPercent(speed)}
+            speedSliderPercent={speedToSliderPercent(speed)}
+            onSpeedPercent={(p) => changeSpeed(percentToSpeed(p))}
+            speedDisabled={controlsDisabled}
+            tabOnly={tabOnly}
+            onTabOnlyToggle={toggleTabOnly}
+            tabOnlyDisabled={status !== "ready"}
+            scoreAppearance={scoreAppearance}
+            scoreColors={scoreColors}
+            onScoreAppearance={updateScoreAppearance}
+            onScoreAppearanceReset={resetScoreAppearance}
+            countIn={countInEnabled}
+            onCountInToggle={toggleCountIn}
+            countInDisabled={controlsDisabled}
+            offsetMs={offsetMs}
+            onOffsetChange={handleOffsetChange}
+            onOffsetReset={handleOffsetReset}
+            onAutoAlign={handleAutoAlign}
+            autoAligning={autoAligning}
+            hasBacking={hasBacking}
+            backing={backingVol}
+            backingMuted={backingMuted}
+            onBacking={setBackingVol}
+            onBackingMute={setBackingMuted}
+            hasSynth={synthNoteCount > 0}
+            synth={synthVol}
+            synthMuted={synthMuted}
+            onSynth={setSynthVol}
+            onSynthMute={setSynthMuted}
+            synthTrackName={trackNames[selectedTrack]}
+            tracks={tracks}
+            shownTrackIndex={selectedTrack}
+            onShowTrack={selectTrack}
+            onClose={() => setMixerOpen(false)}
+          />
+        )}
+      </AnimatePresence>
 
       {diagEnabled && diagOpen && (
         <SyncDiagnostics

@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Activity, SlidersHorizontal, X } from "lucide-react";
+import { Activity, SlidersHorizontal } from "lucide-react";
 import { Button, engagedKey } from "@/components/ui/Button";
+import { AnimatePresence } from "motion/react";
 import { Message } from "@/components/ui/Message";
+import { Panel } from "@/components/ui/Panel";
 import { PanelSection } from "@/components/ui/PanelSection";
 import { SongBar } from "@/components/layout/SongBar";
 import { cn } from "@/lib/cn";
@@ -21,17 +23,30 @@ import { base64ToBytes } from "@/features/library/data/tabFile";
 import { AudioOffsetControl } from "@/features/player/components/AudioOffsetControl";
 import { LevelControl } from "@/features/player/components/LevelControl";
 import { SyncDiagnostics } from "@/features/player/components/SyncDiagnostics";
-import { queueAlignment, useAlignmentJob } from "@/features/player/data/alignmentQueue";
+import {
+  queueAlignment,
+  useAlignmentJob,
+} from "@/features/player/data/alignmentQueue";
 import { getBackingAudio } from "@/features/player/data/audioStore";
 import { buildPlaybackSyncMap } from "@/features/player/data/buildSyncMap";
 import { AudioClock } from "@/features/player/data/audioClock";
-import { getAudioContext, unlockAudio } from "@/features/player/data/audioEngine";
+import {
+  getAudioContext,
+  unlockAudio,
+} from "@/features/player/data/audioEngine";
 import { OffsetSyncGenerator } from "@/features/player/data/syncGenerator";
 import { useSyncDiagnosticsEnabled } from "@/features/player/data/syncDiagnosticsFlag";
 import type { SyncMap } from "@/features/player/data/syncMap";
-import { extractTrackNotes, TrackSynth } from "@/features/player/data/trackSynth";
+import {
+  extractTrackNotes,
+  TrackSynth,
+} from "@/features/player/data/trackSynth";
 import { decodeAudio } from "@/features/player/data/waveform";
-import { buildChart, pickBassTrackIndex, UnsupportedTrackError } from "../data/buildChart";
+import {
+  buildChart,
+  pickBassTrackIndex,
+  UnsupportedTrackError,
+} from "../data/buildChart";
 import {
   applyHitCondition,
   applyMissCondition,
@@ -77,7 +92,9 @@ const SYNC_PERSIST_DEBOUNCE_MS = 400;
 /** Open-string MIDI pitches (E1/A1/D2/G2), lane-indexed — the fallback note
  * for a whiff, so an off-beat press still sounds like *that string*, not a
  * generic click, letting the player hear how far off they landed. */
-const OPEN_STRING_MIDI: readonly [number, number, number, number] = [28, 33, 38, 43];
+const OPEN_STRING_MIDI: readonly [number, number, number, number] = [
+  28, 33, 38, 43,
+];
 
 const SYNC_SOURCE_LABEL: Record<"dtw" | "offset" | "none", string> = {
   dtw: "Aligned",
@@ -186,7 +203,8 @@ export function PracticeStage({
 
       decodeAudio(typed)
         .then((decoded) => {
-          if (!cancelled && decoded.duration > 0) setDecodedDurationSec(decoded.duration);
+          if (!cancelled && decoded.duration > 0)
+            setDecodedDurationSec(decoded.duration);
         })
         .catch((err) =>
           console.error("[PracticeStage] could not decode the recording", err),
@@ -218,9 +236,12 @@ export function PracticeStage({
   // from the player carries straight over here, and an offset nudge made in
   // practice mode is visible back in the player too.
   const [offsetMs, setOffsetMs] = useState(0);
-  const [storedSyncMap, setStoredSyncMap] = useState<StoredSyncMap | null>(null);
+  const [storedSyncMap, setStoredSyncMap] = useState<StoredSyncMap | null>(
+    null,
+  );
   const storedDurationSec = storedSyncMap?.audioDurationSec ?? 0;
-  const audioDurationSec = decodedDurationSec || storedDurationSec || elementDurationSec;
+  const audioDurationSec =
+    decodedDurationSec || storedDurationSec || elementDurationSec;
   const [dtwStatus, setDtwStatus] = useState<AudioSyncSettings["dtwStatus"]>();
   const [syncSettingsLoaded, setSyncSettingsLoaded] = useState(false);
   const [autoAligning, setAutoAligning] = useState(false);
@@ -248,11 +269,13 @@ export function PracticeStage({
     setStoredSyncMap(sync?.syncMap ?? null);
     setDtwStatus(sync?.dtwStatus);
     if (typeof sync?.backingVol === "number") setBackingVol(sync.backingVol);
-    if (typeof sync?.backingMuted === "boolean") setBackingMuted(sync.backingMuted);
+    if (typeof sync?.backingMuted === "boolean")
+      setBackingMuted(sync.backingMuted);
     if (typeof sync?.synthVol === "number") setSynthVol(sync.synthVol);
     if (typeof sync?.synthMuted === "boolean") setSynthMuted(sync.synthMuted);
     if (typeof sync?.strikeVol === "number") setStrikeVol(sync.strikeVol);
-    if (typeof sync?.strikeMuted === "boolean") setStrikeMuted(sync.strikeMuted);
+    if (typeof sync?.strikeMuted === "boolean")
+      setStrikeMuted(sync.strikeMuted);
     setSyncSettingsLoaded(true);
   }, [songId]);
 
@@ -294,7 +317,12 @@ export function PracticeStage({
 
   const { syncMap, syncSource, syncWarning, anchors } = useMemo(() => {
     if (!chart) {
-      return { syncMap: null, syncSource: "none" as const, syncWarning: undefined, anchors: [] };
+      return {
+        syncMap: null,
+        syncSource: "none" as const,
+        syncWarning: undefined,
+        anchors: [],
+      };
     }
     return buildPlaybackSyncMap({
       stored: storedSyncMap,
@@ -436,7 +464,14 @@ export function PracticeStage({
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !hasBacking) return;
-    const events = ["play", "playing", "pause", "seeked", "ratechange", "ended"];
+    const events = [
+      "play",
+      "playing",
+      "pause",
+      "seeked",
+      "ratechange",
+      "ended",
+    ];
     for (const ev of events) audio.addEventListener(ev, syncRefPlayback);
     syncRefPlayback();
     return () => {
@@ -454,7 +489,10 @@ export function PracticeStage({
 
   const handleOffsetChange = useCallback(
     (nextMs: number) => {
-      const clamped = Math.max(-OFFSET_CLAMP_MS, Math.min(OFFSET_CLAMP_MS, Math.round(nextMs)));
+      const clamped = Math.max(
+        -OFFSET_CLAMP_MS,
+        Math.min(OFFSET_CLAMP_MS, Math.round(nextMs)),
+      );
       const deltaSec = (clamped - offsetMs) / 1000;
       setOffsetMs(clamped);
 
@@ -478,7 +516,10 @@ export function PracticeStage({
 
       if (offsetPersistTimer.current) clearTimeout(offsetPersistTimer.current);
       offsetPersistTimer.current = setTimeout(() => {
-        persistSync({ offsetMs: clamped, ...(nextMap ? { syncMap: nextMap } : {}) });
+        persistSync({
+          offsetMs: clamped,
+          ...(nextMap ? { syncMap: nextMap } : {}),
+        });
       }, SYNC_PERSIST_DEBOUNCE_MS);
     },
     [offsetMs, storedSyncMap, persistSync],
@@ -505,7 +546,8 @@ export function PracticeStage({
         scoreDurationSec: chart?.durationSec ?? 0,
         audioDurationSec,
       });
-      const offsetSec = (result.diagnostics?.offsetSec as number | undefined) ?? 0;
+      const offsetSec =
+        (result.diagnostics?.offsetSec as number | undefined) ?? 0;
       setStoredSyncMap(null);
       handleOffsetChange(Math.round(offsetSec * 1000));
       if (result.status === "low-confidence") setSyncMessage(result.message);
@@ -640,13 +682,22 @@ export function PracticeStage({
   }, [chart, startScoreTime]);
 
   const registerJudgement = useCallback(
-    (judgement: NoteJudgement, lane: number, offsetSec: number, atScoreTime: number) => {
+    (
+      judgement: NoteJudgement,
+      lane: number,
+      offsetSec: number,
+      atScoreTime: number,
+    ) => {
       setJudged((j) => j + 1);
       setJudgeCounts((jc) => ({ ...jc, [judgement]: jc[judgement] + 1 }));
       if (judgement === "miss") {
         setCombo(0);
         setCondition((c) => applyMissCondition(c));
-        setFlash({ text: JUDGEMENT_LABEL.miss, judgement: "miss", at: atScoreTime });
+        setFlash({
+          text: JUDGEMENT_LABEL.miss,
+          judgement: "miss",
+          at: atScoreTime,
+        });
       } else {
         setHits((h) => h + 1);
         setScore((s) => s + scoreForJudgement(judgement, comboRef.current));
@@ -658,7 +709,11 @@ export function PracticeStage({
         setCondition((c) => applyHitCondition(c));
         setMeanSum((s) => s + offsetSec * 1000);
         setMeanCount((n) => n + 1);
-        setFlash({ text: JUDGEMENT_LABEL[judgement], judgement, at: atScoreTime });
+        setFlash({
+          text: JUDGEMENT_LABEL[judgement],
+          judgement,
+          at: atScoreTime,
+        });
       }
       setPops((prev) => [
         ...prev.filter((p) => atScoreTime - p.at < POP_LIFETIME_SEC),
@@ -735,7 +790,8 @@ export function PracticeStage({
       const synth = strikeSynthRef.current;
       const clock = audioClockRef.current;
       const map = syncMapRef.current;
-      const scoring = phaseRef.current === "running" && clock != null && map != null;
+      const scoring =
+        phaseRef.current === "running" && clock != null && map != null;
       // Idle, paused, or mid-strike with nothing in the hit window: no combo
       // break, but still an audible, pitched note (the lane's open string) so
       // a keystroke always sounds and a whiff is heard, not just seen.
@@ -846,7 +902,9 @@ export function PracticeStage({
           if (missed.length > 0) {
             const missedIds = new Set(missed.map((n) => n.id));
             setNotes((prev) =>
-              prev.map((n) => (missedIds.has(n.id) ? { ...n, state: "miss" } : n)),
+              prev.map((n) =>
+                missedIds.has(n.id) ? { ...n, state: "miss" } : n,
+              ),
             );
             for (const n of missed) registerJudgement("miss", n.lane, 0, now);
           }
@@ -901,8 +959,9 @@ export function PracticeStage({
       let bestStart = 0;
       for (let start = 0; start + windowSize <= chart.bars; start++) {
         const avg =
-          perBarAccuracy.slice(start, start + windowSize).reduce((a, b) => a + b, 0) /
-          windowSize;
+          perBarAccuracy
+            .slice(start, start + windowSize)
+            .reduce((a, b) => a + b, 0) / windowSize;
         if (avg < bestAvg) {
           bestAvg = avg;
           bestStart = start;
@@ -994,7 +1053,7 @@ export function PracticeStage({
         subtitle={song.artist}
         view="practice"
         actions={
-          !finished && (
+          finished ? undefined : (
             <>
               {hasBacking && (
                 <Button
@@ -1003,18 +1062,25 @@ export function PracticeStage({
                   aria-label="Levels and timing"
                   title="Levels and timing"
                   aria-expanded={levelsOpen}
-                  className={cn(levelsOpen && "bg-fill")}
+                  className={cn(levelsOpen && "bg-ink/[0.11]")}
                   onClick={() => setLevelsOpen((o) => !o)}
                 >
                   <SlidersHorizontal className="h-5 w-5" strokeWidth={1.75} />
                 </Button>
               )}
-              <PracticeSettingsDialog settings={settings} onChange={updateSettings} />
+              <PracticeSettingsDialog
+                settings={settings}
+                onChange={updateSettings}
+              />
               {diagEnabled && hasBacking && (
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={dtwRunning ? "Aligning… (sync diagnostics)" : "Sync diagnostics"}
+                  aria-label={
+                    dtwRunning
+                      ? "Aligning… (sync diagnostics)"
+                      : "Sync diagnostics"
+                  }
                   title="Sync diagnostics"
                   aria-pressed={diagOpen}
                   className={cn((diagOpen || dtwRunning) && engagedKey)}
@@ -1050,7 +1116,11 @@ export function PracticeStage({
         </div>
       ) : !playable ? (
         chartError ? (
-          <Message title="Could not build the chart" detail={chartError} backToLibrary />
+          <Message
+            title="Could not build the chart"
+            detail={chartError}
+            backToLibrary
+          />
         ) : !hasBacking && chart ? (
           <Message
             title="No recording yet"
@@ -1100,7 +1170,11 @@ export function PracticeStage({
                     hasFocusRef.current = focused;
                   }}
                 />
-                <KeyRow keys={settings.keys} altKeys={settings.altKeys} pressed={pressed} />
+                <KeyRow
+                  keys={settings.keys}
+                  altKeys={settings.altKeys}
+                  pressed={pressed}
+                />
               </div>
               <JudgementFlashOverlay flash={flash} t={t} />
             </div>
@@ -1115,71 +1189,66 @@ export function PracticeStage({
             />
           </div>
 
-          {levelsOpen && hasBacking && (
-            <aside
-              aria-label="Levels and timing"
-              className="fixed inset-x-0 bottom-0 z-40 max-h-[80dvh] overflow-y-auto rounded-t-xl bg-paper-raised px-5 pb-6 md:static md:max-h-none md:w-[336px] md:shrink-0 md:rounded-none md:border-l md:border-rule md:bg-ground md:px-6"
-            >
-              <div className="sticky top-0 z-10 flex h-16 items-center justify-between bg-inherit">
-                <h2 className="text-xl font-bold tracking-[-0.02em]">
-                  Levels and timing
-                </h2>
-                <Button
-                  variant="secondary"
-                  size="iconSm"
-                  aria-label="Close levels and timing"
-                  onClick={() => setLevelsOpen(false)}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-              <PanelSection title="Levels">
-                <LevelControl
-                  label="Recording"
-                  volume={backingVol}
-                  muted={backingMuted}
-                  onVolume={setBackingVol}
-                  onMuteToggle={() => setBackingMuted((m) => !m)}
-                  disabled={!syncSettingsLoaded}
-                />
-                <LevelControl
-                  label="Your notes"
-                  volume={strikeVol}
-                  muted={strikeMuted}
-                  onVolume={setStrikeVol}
-                  onMuteToggle={() => setStrikeMuted((m) => !m)}
-                  disabled={!syncSettingsLoaded}
-                />
-                <LevelControl
-                  label="Tab, played perfectly"
-                  volume={synthVol}
-                  muted={synthMuted}
-                  onVolume={setSynthVol}
-                  onMuteToggle={() => setSynthMuted((m) => !m)}
-                  disabled={!syncSettingsLoaded}
-                />
-              </PanelSection>
-              <PanelSection title="Timing">
-                <div className="flex justify-between gap-3 text-sm leading-5">
-                  <span>Sync</span>
-                  <span className="text-ink-muted">{SYNC_SOURCE_LABEL[syncSource]}</span>
-                </div>
-                <AudioOffsetControl
-                  offsetMs={offsetMs}
-                  onChange={handleOffsetChange}
-                  onReset={handleOffsetReset}
-                  onAutoAlign={handleAutoAlign}
-                  autoAligning={autoAligning}
-                  disabled={!syncSettingsLoaded}
-                />
-                {syncMessage && (
-                  <p role="status" className="text-[13px] leading-[18px] text-accent">
-                    {syncMessage}
-                  </p>
-                )}
-              </PanelSection>
-            </aside>
-          )}
+          <AnimatePresence>
+            {levelsOpen && hasBacking && (
+              <Panel
+                key="levels"
+                title="Levels and timing"
+                onClose={() => setLevelsOpen(false)}
+              >
+                <PanelSection title="Levels">
+                  <LevelControl
+                    label="Recording"
+                    volume={backingVol}
+                    muted={backingMuted}
+                    onVolume={setBackingVol}
+                    onMuteToggle={() => setBackingMuted((m) => !m)}
+                    disabled={!syncSettingsLoaded}
+                  />
+                  <LevelControl
+                    label="Your notes"
+                    volume={strikeVol}
+                    muted={strikeMuted}
+                    onVolume={setStrikeVol}
+                    onMuteToggle={() => setStrikeMuted((m) => !m)}
+                    disabled={!syncSettingsLoaded}
+                  />
+                  <LevelControl
+                    label="Tab, played perfectly"
+                    volume={synthVol}
+                    muted={synthMuted}
+                    onVolume={setSynthVol}
+                    onMuteToggle={() => setSynthMuted((m) => !m)}
+                    disabled={!syncSettingsLoaded}
+                  />
+                </PanelSection>
+                <PanelSection title="Timing">
+                  <div className="flex justify-between gap-3 text-sm leading-5">
+                    <span>Sync</span>
+                    <span className="text-ink-muted">
+                      {SYNC_SOURCE_LABEL[syncSource]}
+                    </span>
+                  </div>
+                  <AudioOffsetControl
+                    offsetMs={offsetMs}
+                    onChange={handleOffsetChange}
+                    onReset={handleOffsetReset}
+                    onAutoAlign={handleAutoAlign}
+                    autoAligning={autoAligning}
+                    disabled={!syncSettingsLoaded}
+                  />
+                  {syncMessage && (
+                    <p
+                      role="status"
+                      className="text-[13px] leading-[18px] text-accent"
+                    >
+                      {syncMessage}
+                    </p>
+                  )}
+                </PanelSection>
+              </Panel>
+            )}
+          </AnimatePresence>
         </div>
       )}
       {diagEnabled && diagOpen && (
@@ -1193,7 +1262,9 @@ export function PracticeStage({
           audioDurationSec={audioDurationSec}
           appliedPointCount={syncMap?.points.length ?? 0}
           scoreTimeSec={t}
-          audioTimeSec={audioClockRef.current?.now() ?? audioRef.current?.currentTime ?? 0}
+          audioTimeSec={
+            audioClockRef.current?.now() ?? audioRef.current?.currentTime ?? 0
+          }
           anchors={anchors}
           onVerifyTransfer={() => ({
             error:

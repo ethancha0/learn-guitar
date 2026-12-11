@@ -2,6 +2,7 @@
 
 import { Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { SymbolSwap } from "@/components/ui/SymbolSwap";
 import { Slider } from "@/components/ui/Slider";
 
 /** One channel: name, level, and a mute button that keeps the level. */
@@ -40,7 +41,9 @@ export function LevelControl({
           onClick={onMuteToggle}
           className="-ml-3"
         >
-          <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
+          <SymbolSwap id={muted ? "muted" : "on"}>
+            <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
+          </SymbolSwap>
         </Button>
         <Slider
           min={0}

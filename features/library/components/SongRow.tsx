@@ -41,7 +41,7 @@ function missingFile(song: Song): string | null {
 }
 
 /**
- * The row's link is stretched over the whole row rather than wrapped around its
+ * The row's link is a layer over the whole row rather than wrapped around its
  * content, because Practice and Delete are their own controls and can't nest
  * inside another anchor. Those two sit above it.
  */
@@ -52,23 +52,26 @@ export function SongRow({ song }: { song: Song }) {
     <li
       className={cn(
         SONG_COLUMNS,
-        "group relative min-h-[68px] border-b border-rule last:border-b-0",
+        // The hairline starts at the text, not the edge, as in an inset list.
+        "group relative min-h-[72px] pl-5 pr-2.5 before:absolute before:bottom-0 before:left-5 before:right-5 before:h-px before:bg-rule last:before:hidden md:px-5 md:before:left-[80px]",
       )}
     >
-      <div className="flex min-w-0 items-center gap-4">
+      <Link
+        href={`/player/${song.id}`}
+        aria-label={`${song.title}, ${song.artist}`}
+        className="press press-row !absolute inset-0 hover:bg-ink/[0.025] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-accent"
+      />
+      <div className="pointer-events-none flex min-w-0 items-center gap-4">
         <span
           aria-hidden
-          className="hidden h-11 w-11 shrink-0 place-items-center rounded-full bg-fill transition-colors group-hover:bg-ink group-hover:text-paper md:grid"
+          className="hidden h-11 w-11 shrink-0 place-items-center rounded-full bg-ink/[0.07] transition-colors duration-200 group-hover:bg-ink group-hover:text-paper dark:bg-ink/[0.11] md:grid"
         >
           <Play className="ml-0.5 h-4 w-4 fill-current" strokeWidth={1.5} />
         </span>
         <div className="min-w-0">
-          <Link
-            href={`/player/${song.id}`}
-            className="block truncate text-[17px] font-semibold leading-[22px] tracking-[-0.015em] after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-[3px] focus-visible:after:outline-accent"
-          >
+          <p className="truncate text-[17px] font-semibold leading-[22px] tracking-[-0.015em]">
             {song.title}
-          </Link>
+          </p>
           <p className="mt-0.5 truncate text-sm leading-[18px] text-ink-muted">
             {song.artist}
             <span className="md:hidden"> · {formatDuration(song.durationSec)}</span>
@@ -76,16 +79,16 @@ export function SongRow({ song }: { song: Song }) {
           </p>
         </div>
       </div>
-      <span className="hidden text-sm text-ink-muted md:block">
+      <span className="pointer-events-none hidden text-sm text-ink-muted md:block">
         <Level difficulty={song.difficulty} />
       </span>
-      <span className="hidden text-right text-sm text-ink-muted md:block">
+      <span className="pointer-events-none hidden text-right text-sm text-ink-muted md:block">
         {song.bpm} bpm
       </span>
-      <span className="hidden text-right text-sm text-ink-muted md:block">
+      <span className="pointer-events-none hidden text-right text-sm text-ink-muted md:block">
         {formatDuration(song.durationSec)}
       </span>
-      <div className="relative z-[1] flex items-center justify-end gap-1">
+      <div className="pointer-events-none relative z-[1] flex items-center justify-end gap-1 [&>*]:pointer-events-auto">
         <Link
           href={`/practice/${song.id}`}
           className={buttonVariants({

@@ -21,8 +21,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   // The score is the point of the app, so pinch-zoom stays available.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
-    { media: "(prefers-color-scheme: dark)", color: "#151517" },
+    { media: "(prefers-color-scheme: light)", color: "#F5F5F7" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B0B0C" },
   ],
   viewportFit: "cover",
 };

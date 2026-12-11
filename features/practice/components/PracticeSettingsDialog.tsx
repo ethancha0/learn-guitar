@@ -95,7 +95,7 @@ export function PracticeSettingsDialog({
         </Button>
       </DialogTrigger>
       {/* Portalled out of the practice surface, so it has to ask for dark. */}
-      <DialogContent className="dark max-w-md text-ink">
+      <DialogContent className="dark max-w-[420px] text-ink" showClose={false}>
         <DialogHeader>
           <DialogTitle>Practice settings</DialogTitle>
           <DialogDescription>
@@ -143,33 +143,27 @@ export function PracticeSettingsDialog({
             </div>
           </div>
 
-          <label className="flex items-center justify-between gap-3 text-sm">
+          <div className="flex items-center justify-between gap-3 text-sm">
             Note speed
             <Select
+              variant="plain"
+              aria-label="Note speed"
               value={draft.noteSpeedSec}
-              onChange={(e) => setDraft({ ...draft, noteSpeedSec: Number(e.target.value) })}
-            >
-              {NOTE_SPEED_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </Select>
-          </label>
+              onChange={(noteSpeedSec) => setDraft({ ...draft, noteSpeedSec })}
+              options={NOTE_SPEED_OPTIONS}
+            />
+          </div>
 
-          <label className="flex items-center justify-between gap-3 text-sm">
+          <div className="flex items-center justify-between gap-3 text-sm">
             Timing window
             <Select
+              variant="plain"
+              aria-label="Timing window"
               value={draft.hitWindowSec}
-              onChange={(e) => setDraft({ ...draft, hitWindowSec: Number(e.target.value) })}
-            >
-              {HIT_WINDOW_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </Select>
-          </label>
+              onChange={(hitWindowSec) => setDraft({ ...draft, hitWindowSec })}
+              options={HIT_WINDOW_OPTIONS}
+            />
+          </div>
 
           <SwitchRow
             label="Fret numbers"
@@ -234,7 +228,7 @@ function KeyBinder({
         if (key) onBind(key);
       }}
       className={cn(
-        "h-11 w-full rounded-md bg-fill text-center text-[15px] font-semibold focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent",
+        "press h-11 w-full rounded-md bg-ink/[0.11] text-center text-[15px] font-semibold focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent",
         listening && "animate-pulse bg-accent-wash text-accent motion-reduce:animate-none",
         !value && !listening && "font-normal text-ink-muted",
       )}

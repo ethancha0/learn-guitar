@@ -1,5 +1,9 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
+import { buttonVariants } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 
 const VIEWS = [
@@ -7,10 +11,13 @@ const VIEWS = [
   { id: "practice", label: "Practice", path: "practice" },
 ] as const;
 
+type View = (typeof VIEWS)[number]["id"];
+
 /**
- * Top bar for a single song: back to the library, the title, and a switch
- * between reading the score and playing the note highway. The switch is hidden
- * on phones because practice is played on a keyboard.
+ * Controls for a single song, floating in glass groups: back to the library and
+ * the page's own `leading` control, the title, then the Score/Practice switch
+ * and `actions`. Has no background, so a page can scroll under it. The switch is
+ * hidden on phones because practice is played on a keyboard.
  */
 export function SongBar({
   songId,
@@ -18,26 +25,34 @@ export function SongBar({
   subtitle,
   mobileSubtitle,
   view,
+  leading,
   actions,
 }: {
   songId: string;
   title: string;
   subtitle: string;
   mobileSubtitle?: string;
-  view: (typeof VIEWS)[number]["id"];
+  view: View;
+  leading?: React.ReactNode;
+  /** Icon buttons, drawn together in one glass capsule. */
   actions?: React.ReactNode;
 }) {
   return (
-    <header className="grid min-h-[60px] shrink-0 grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 border-b border-rule px-2 pt-[env(safe-area-inset-top)] md:min-h-[68px] md:grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,1fr)] md:px-7">
-      <div>
+    <header className="relative z-20 grid shrink-0 grid-cols-[48px_minmax(0,1fr)_48px] items-center gap-3 px-3 pb-2 pt-[calc(env(safe-area-inset-top)+10px)] md:grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,1fr)] md:px-5 md:pt-3">
+      <div className="flex min-w-0 items-center gap-2.5">
         <Link
           href="/library"
           aria-label="Back to library"
-          className="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-md text-[15px] hover:opacity-70 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent md:-ml-1"
+          title="Library"
+          className={buttonVariants({
+            variant: "glass",
+            size: "icon",
+            className: "h-12 w-12",
+          })}
         >
-          <ChevronLeft className="h-6 w-6 md:h-5 md:w-5" strokeWidth={1.75} />
-          <span className="hidden md:inline">Library</span>
+          <ChevronLeft className="-ml-0.5 h-6 w-6" strokeWidth={2} />
         </Link>
+        {leading}
       </div>
 
       <div className="min-w-0 text-center">
@@ -48,33 +63,60 @@ export function SongBar({
           <span className={cn(mobileSubtitle && "hidden md:inline")}>
             {subtitle}
           </span>
-          {mobileSubtitle && <span className="md:hidden">{mobileSubtitle}</span>}
+          {mobileSubtitle && (
+            <span className="md:hidden">{mobileSubtitle}</span>
+          )}
         </p>
       </div>
 
-      <div className="flex min-w-11 items-center justify-end gap-2">
-        <nav
-          aria-label="Song view"
-          className="hidden rounded-full bg-fill p-[3px] md:inline-flex"
-        >
-          {VIEWS.map(({ id, label, path }) => (
-            <Link
-              key={id}
-              href={`/${path}/${songId}`}
-              aria-current={id === view ? "page" : undefined}
-              className={cn(
-                "flex h-[38px] items-center rounded-full px-[18px] text-sm focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-accent",
-                id === view
-                  ? "bg-segment font-semibold text-ink shadow-[0_1px_4px_rgb(0_0_0/0.14)]"
-                  : "font-medium text-ink-muted hover:text-ink",
-              )}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-        {actions}
+      <div className="hidden items-center justify-end gap-2.5 md:flex">
+        {actions && (
+          <div className="glass flex h-12 items-center rounded-full px-0.5">
+            {actions}
+          </div>
+        )}
+        <ViewSwitch songId={songId} view={view} />
       </div>
     </header>
+  );
+}
+
+/**
+ * Segmented control between the two pages. The thumb slides on the click rather
+ * than waiting for the next page, which can take a moment to load.
+ */
+function ViewSwitch({ songId, view }: { songId: string; view: View }) {
+  const [shown, setShown] = useState<View>(view);
+
+  return (
+    <nav
+      aria-label="Song view"
+      className="glass grid h-12 grid-cols-2 rounded-full p-1"
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-ink/10 transition-[translate] duration-500 [transition-timing-function:var(--spring-snappy)] motion-reduce:transition-none dark:bg-ink/[0.17]",
+          shown === "practice" && "[translate:100%_0]",
+        )}
+      />
+      {VIEWS.map(({ id, label, path }) => (
+        <Link
+          key={id}
+          href={`/${path}/${songId}`}
+          aria-current={id === view ? "page" : undefined}
+          onClick={(e) => {
+            // A modified click opens another tab; this page stays put.
+            if (!e.metaKey && !e.ctrlKey && !e.shiftKey) setShown(id);
+          }}
+          className={cn(
+            "press flex items-center justify-center rounded-full px-[18px] text-sm font-semibold focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-accent",
+            id !== shown && "text-ink-muted",
+          )}
+        >
+          {label}
+        </Link>
+      ))}
+    </nav>
   );
 }

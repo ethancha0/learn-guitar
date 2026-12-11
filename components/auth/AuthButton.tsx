@@ -62,7 +62,7 @@ export function AuthButton() {
         onClick={signIn}
         disabled={busy}
         aria-label="Sign in with Google"
-        className="px-3 font-normal"
+        className="px-4 font-medium"
       >
         Sign in
       </Button>
@@ -79,7 +79,7 @@ export function AuthButton() {
         variant="ghost"
         onClick={signOut}
         disabled={busy}
-        className="px-3 font-normal"
+        className="px-4 font-medium"
       >
         Sign out
       </Button>

@@ -1,6 +1,9 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { MotionConfig } from "motion/react";
+import { PressFeedback } from "@/components/ui/PressFeedback";
+import { cn } from "@/lib/cn";
 import { TopBar } from "./TopBar";
 
 /** Routes that take the whole window and draw their own `SongBar`. */
@@ -9,25 +12,33 @@ const IMMERSIVE = ["/player/", "/practice/"];
 /**
  * The chrome around every route. The content column is a flex column so
  * full-height routes can size their own scroll areas instead of scrolling the
- * whole page.
+ * whole page. The top bar floats, so pages scroll underneath it.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-
-  if (IMMERSIVE.some((prefix) => pathname.startsWith(prefix))) {
-    return (
-      <main className="flex h-dvh w-full flex-col overflow-hidden">
-        {children}
-      </main>
-    );
-  }
+  const immersive = IMMERSIVE.some((prefix) => pathname.startsWith(prefix));
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden">
-      <TopBar />
-      <main className="min-h-0 flex-1 overflow-y-auto px-5 pb-16 pt-8 md:px-12 md:pb-[72px] md:pt-16">
-        <div className="mx-auto w-full max-w-5xl">{children}</div>
-      </main>
-    </div>
+    <MotionConfig reducedMotion="user">
+      <PressFeedback />
+      {immersive ? (
+        // Practice is always dark, its loading and error screens included.
+        <main
+          className={cn(
+            "flex h-dvh w-full flex-col overflow-hidden",
+            pathname.startsWith("/practice/") && "dark bg-ground text-ink",
+          )}
+        >
+          {children}
+        </main>
+      ) : (
+        <div className="relative h-dvh w-full overflow-hidden bg-ground">
+          <TopBar />
+          <main className="h-full overflow-y-auto px-4 pb-16 pt-[calc(env(safe-area-inset-top)+88px)] md:px-12 md:pb-[72px] md:pt-28">
+            <div className="mx-auto w-full max-w-5xl">{children}</div>
+          </main>
+        </div>
+      )}
+    </MotionConfig>
   );
 }

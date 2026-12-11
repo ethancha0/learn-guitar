@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { SymbolSwap } from "@/components/ui/SymbolSwap";
 import { applyTheme, readTheme, storeTheme, type Theme } from "@/lib/theme";
 
 /**
@@ -34,7 +35,9 @@ export function ThemeToggle() {
       aria-label={label}
       title={label}
     >
-      <Icon className="h-5 w-5" strokeWidth={1.75} />
+      <SymbolSwap id={dark ? "sun" : "moon"}>
+        <Icon className="h-5 w-5" strokeWidth={1.75} />
+      </SymbolSwap>
     </Button>
   );
 }

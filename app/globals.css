@@ -31,7 +31,22 @@
   --accent: 198 47 22;
   --accent-wash: 251 237 233;
 
+  --on: 52 199 89;
+
   --shadow-float: 0 12px 40px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08);
+
+  /* Glass: the material of anything that floats over content. */
+  --glass: 255 255 255;
+  --glass-alpha: 0.66;
+  --glass-rim-bright: rgb(255 255 255 / 0.95);
+  --glass-rim-dim: rgb(0 0 0 / 0.06);
+  --shadow-glass: 0 8px 32px rgb(0 0 0 / 0.12), 0 0 1px rgb(0 0 0 / 0.22),
+    inset 0 1px 6px rgb(255 255 255 / 0.55);
+
+  /* Damped springs sampled as easing curves: `bouncy` (ratio 0.52) for a
+     control letting go, `snappy` (0.8) for anything that travels. */
+  --spring-bouncy: linear(0, 0.077, 0.26, 0.485, 0.703, 0.886, 1.02, 1.103, 1.142, 1.146, 1.128, 1.098, 1.064, 1.033, 1.009, 0.992, 0.982, 0.978, 0.979, 0.983, 0.987, 0.992, 0.997, 1, 1.002, 1.003, 1.003, 1.003, 1);
+  --spring-snappy: linear(0, 0.033, 0.114, 0.22, 0.336, 0.452, 0.56, 0.656, 0.739, 0.808, 0.865, 0.909, 0.943, 0.969, 0.987, 1, 1.008, 1.012, 1.015, 1.015, 1.015, 1.013, 1.012, 1.01, 1.008, 1.007, 1.005, 1.004, 1);
 }
 
 /*
@@ -64,7 +79,16 @@
   --accent: 255 115 82;
   --accent-wash: 58 33 27;
 
+  --on: 48 209 88;
+
   --shadow-float: 0 16px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.07);
+
+  --glass: 46 46 52;
+  --glass-alpha: 0.6;
+  --glass-rim-bright: rgb(255 255 255 / 0.38);
+  --glass-rim-dim: rgb(255 255 255 / 0.07);
+  --shadow-glass: 0 10px 36px rgb(0 0 0 / 0.45),
+    inset 0 1px 8px rgb(255 255 255 / 0.05);
 }
 
 body {
@@ -83,44 +107,356 @@ body {
   }
 }
 
+@layer components {
+  /*
+   * Liquid Glass. Blurs and saturates what is behind it, with a lit rim drawn
+   * by `::before` (bright where light enters and leaves, faint along the
+   * sides). Never nest one inside another: controls on glass are plain fills.
+   * The rim doesn't scroll, so a scrolling panel needs its scroller inside.
+   */
+  .glass {
+    position: relative;
+    background-color: rgb(var(--glass) / var(--glass-alpha));
+    -webkit-backdrop-filter: blur(20px) saturate(1.8);
+    backdrop-filter: blur(20px) saturate(1.8);
+    box-shadow: var(--shadow-glass);
+  }
+
+  /* For surfaces that hold a lot of text. */
+  .glass-thick {
+    --glass-alpha: 0.82;
+  }
+
+  .glass::before,
+  .glass-rim::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      150deg,
+      var(--glass-rim-bright),
+      var(--glass-rim-dim) 32%,
+      var(--glass-rim-dim) 68%,
+      var(--glass-rim-bright)
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+
+  /* A tinted (primary) control: opaque, lit from above. */
+  .glass-rim {
+    position: relative;
+    --glass-rim-bright: rgb(255 255 255 / 0.5);
+    --glass-rim-dim: rgb(255 255 255 / 0.06);
+  }
+
+  /*
+   * Press. `components/ui/PressFeedback` sets `data-pressed` and the variables
+   * from the pointer: the control swells, lights up under the finger, leans
+   * after it while held, and springs back on release. `:active` covers the
+   * keyboard.
+   */
+  .press {
+    position: relative;
+    -webkit-tap-highlight-color: transparent;
+    scale: 1;
+    translate: 0 0;
+    transition:
+      scale 560ms var(--spring-bouncy),
+      translate 560ms var(--spring-bouncy),
+      background-color 200ms ease-out,
+      color 200ms ease-out,
+      opacity 200ms ease-out;
+  }
+
+  .press::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(
+      circle at var(--press-x, 50%) var(--press-y, 50%),
+      rgb(var(--press-glow, var(--ink)) / 0.16),
+      rgb(var(--press-glow, var(--ink)) / 0.05) 90px
+    );
+    transition: opacity 450ms ease-out;
+  }
+
+  .press[data-pressed],
+  .press:active {
+    scale: var(--press-scale, 1.06);
+    translate: var(--press-dx, 0) var(--press-dy, 0);
+    transition-duration: 160ms, 120ms, 100ms, 100ms, 100ms;
+    transition-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  .press[data-pressed]::after,
+  .press:active::after {
+    opacity: 1;
+    transition-duration: 80ms;
+  }
+
+  /* Full-width rows light up in place instead of growing. */
+  .press-row[data-pressed],
+  .press-row:active {
+    scale: 1;
+    translate: 0 0;
+  }
+
+  /* The top of a scroll area dissolving under floating controls. */
+  .scroll-edge {
+    pointer-events: none;
+    background: linear-gradient(
+      rgb(var(--scroll-edge, var(--paper)) / 0.94),
+      rgb(var(--scroll-edge, var(--paper)) / 0.7) 55%,
+      transparent
+    );
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    -webkit-mask: linear-gradient(#000 60%, transparent);
+    mask: linear-gradient(#000 60%, transparent);
+  }
+
+  /*
+   * Switch: a wide thumb that swells into clear glass while held, so the track
+   * shows through it, then springs across.
+   */
+  .switch {
+    display: flex;
+    flex-shrink: 0;
+    width: 64px;
+    height: 28px;
+    padding: 2px;
+    border-radius: 999px;
+    background: rgb(var(--track));
+    transition: background-color 280ms ease-out;
+  }
+
+  .switch-thumb {
+    width: 38px;
+    height: 24px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.18);
+    transition:
+      translate 480ms var(--spring-snappy),
+      scale 520ms var(--spring-bouncy),
+      background-color 260ms ease-out,
+      box-shadow 260ms ease-out;
+  }
+
+  [aria-checked="true"] > .switch {
+    background: rgb(var(--on));
+  }
+
+  [aria-checked="true"] > .switch > .switch-thumb {
+    translate: 22px 0;
+  }
+
+  [role="switch"][data-pressed] .switch-thumb,
+  [role="switch"]:active:not(:disabled) .switch-thumb {
+    scale: 1.36 1.44;
+    background: rgb(255 255 255 / 0.5);
+    box-shadow:
+      0 4px 14px rgb(0 0 0 / 0.2),
+      inset 0 0 0 1px rgb(255 255 255 / 0.75),
+      inset 0 -2px 6px rgb(255 255 255 / 0.6);
+  }
+
+  /*
+   * A popup menu (`components/ui/Select`), in the top layer via the popover
+   * attribute. Grows out of the corner nearest the control that opened it.
+   */
+  .menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    border: 0;
+    opacity: 0;
+    scale: 0.4 0.3;
+    filter: blur(8px);
+    transition:
+      scale 180ms ease-in,
+      opacity 150ms ease-in,
+      filter 150ms ease-in,
+      display 180ms allow-discrete,
+      overlay 180ms allow-discrete;
+  }
+
+  .menu:popover-open {
+    opacity: 1;
+    scale: 1;
+    filter: blur(0);
+    transition:
+      scale 460ms var(--spring-snappy),
+      opacity 160ms ease-out,
+      filter 220ms ease-out;
+  }
+
+  @starting-style {
+    .menu:popover-open {
+      opacity: 0;
+      scale: 0.4 0.3;
+      filter: blur(8px);
+    }
+  }
+
+  .sheet-in[data-state="open"] {
+    animation: sheet-in 480ms var(--spring-snappy);
+  }
+
+  .sheet-in[data-state="closed"] {
+    animation: sheet-out 160ms ease-in forwards;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    scale: 1.12;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes sheet-out {
+  to {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
 /*
- * Sliders. `components/ui/Slider` sets `--fill-pct`; the 4px track is painted
- * as a background so the element itself can stay 28px tall and be easy to grab.
- * `touch-action: none` hands a drag to the slider rather than to whatever is
- * scrolling behind it, such as the mixer sheet on a phone.
+ * Sliders. `components/ui/Slider` sets `--fraction`. The track is painted as a
+ * background so the element stays tall enough to grab, and the fill ends under
+ * the middle of the thumb. `touch-action: none` hands a drag to the slider
+ * rather than to whatever is scrolling behind it.
  */
 .slider {
+  --thumb: 38px;
+  --track-height: 6px;
+  --fill: calc(
+    var(--thumb) / 2 + (100% - var(--thumb)) * var(--fraction, 0)
+  );
   -webkit-appearance: none;
   appearance: none;
-  height: 28px;
+  height: 36px;
   margin: 0;
   cursor: pointer;
   touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 999px;
+  background: none;
+  position: relative;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 24px;
   border-radius: 999px;
   background: linear-gradient(
       to right,
-      rgb(var(--slider-color, var(--ink))) var(--fill-pct, 0%),
-      rgb(var(--track)) var(--fill-pct, 0%)
+      rgb(var(--slider-color, var(--ink))) var(--fill),
+      rgb(var(--track)) var(--fill)
     )
-    center / 100% 4px no-repeat;
+    center / 100% var(--track-height) no-repeat;
+  -webkit-mask: none;
+}
+
+.slider::-moz-range-track {
+  height: var(--track-height);
+  border-radius: 999px;
+  background: rgb(var(--track));
+}
+
+.slider::-moz-range-progress {
+  height: var(--track-height);
+  border-radius: 999px;
+  background: rgb(var(--slider-color, var(--ink)));
 }
 
 .slider::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
+  width: var(--thumb);
+  height: 24px;
+  border-radius: 999px;
   background: #fff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.28), 0 0 0 0.5px rgb(0 0 0 / 0.12);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.2), 0 0 0 0.5px rgb(0 0 0 / 0.06);
+  transition:
+    scale 520ms var(--spring-bouncy),
+    background-color 260ms ease-out,
+    box-shadow 260ms ease-out;
 }
 
 .slider::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
+  width: var(--thumb);
+  height: 24px;
   border: 0;
-  border-radius: 50%;
+  border-radius: 999px;
   background: #fff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.28);
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.2);
+  transition:
+    scale 520ms var(--spring-bouncy),
+    background-color 260ms ease-out;
+}
+
+/* Held: the thumb becomes a clear lens over the track. */
+.slider:active:not(:disabled)::-webkit-slider-thumb {
+  scale: 1.32 1.42;
+  background: rgb(255 255 255 / 0.4);
+  box-shadow:
+    0 4px 16px rgb(0 0 0 / 0.2),
+    0 0 0 0.5px rgb(0 0 0 / 0.1),
+    inset 0 0 0 1px rgb(255 255 255 / 0.8),
+    inset 0 -2px 6px rgb(255 255 255 / 0.6);
+}
+
+.slider:active:not(:disabled)::-moz-range-thumb {
+  scale: 1.32 1.42;
+  background: rgb(255 255 255 / 0.4);
+}
+
+/* Playback position: no thumb, the bar itself swells under the finger. */
+.slider-scrub {
+  --thumb: 2px;
+  --track-height: 8px;
+}
+
+.slider-scrub::-webkit-slider-runnable-track {
+  height: var(--track-height);
+  background-size: 100% 100%;
+  overflow: hidden;
+  transition: height 420ms var(--spring-bouncy);
+}
+
+.slider-scrub::-webkit-slider-thumb,
+.slider-scrub:active:not(:disabled)::-webkit-slider-thumb {
+  opacity: 0;
+  height: 100%;
+}
+
+.slider-scrub::-moz-range-thumb,
+.slider-scrub:active:not(:disabled)::-moz-range-thumb {
+  opacity: 0;
+}
+
+.slider-scrub:hover:not(:disabled) {
+  --track-height: 10px;
+}
+
+.slider-scrub:active:not(:disabled) {
+  --track-height: 16px;
 }
 
 .slider:focus-visible {
@@ -131,6 +467,34 @@ body {
 .slider:disabled {
   cursor: not-allowed;
   opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press,
+  .press[data-pressed],
+  .press:active {
+    scale: 1;
+    translate: 0 0;
+  }
+
+  .switch-thumb,
+  .menu,
+  .menu:popover-open,
+  .slider::-webkit-slider-thumb {
+    transition-duration: 1ms;
+  }
+
+  .sheet-in[data-state] {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    --glass-alpha: 1;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /*
@@ -169,25 +533,6 @@ body {
   width: min(100%, 22rem);
   height: 8.5rem;
   overflow: hidden;
-
-}
-
-.sync-loading-score::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgb(var(--ink) / 0.05),
-    transparent
-  );
-  transform: translateX(-100%);
-  animation: sync-loading-shine 2.8s ease-in-out infinite;
-}
-
-.sync-loading-score-error::after {
-  animation: none;
 }
 
 .sync-loading-staff {
@@ -329,18 +674,7 @@ body {
   }
 }
 
-@keyframes sync-loading-shine {
-  0%,
-  45% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(100%);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .sync-loading-score::after,
   .sync-loading-playhead,
   .sync-loading-note {
     animation: none;

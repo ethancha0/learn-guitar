@@ -41,7 +41,7 @@ export function LoopControl({
       className={cn(
         "flex shrink-0 items-center rounded-full",
         looping && "bg-accent-wash text-accent",
-        range && !looping && "bg-fill",
+        range && !looping && "bg-ink/[0.07]",
       )}
     >
       <Button
@@ -90,7 +90,7 @@ export function LoopControl({
           aria-label="Clear loop section"
           title="Clear loop section"
           onClick={onClear}
-          className="grid h-11 w-9 place-items-center rounded-full hover:opacity-70 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-accent"
+          className="press grid h-11 w-9 place-items-center rounded-full focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-accent"
         >
           <X className="h-4 w-4" />
         </button>

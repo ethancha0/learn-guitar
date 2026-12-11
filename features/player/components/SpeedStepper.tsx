@@ -1,5 +1,6 @@
 import { Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { RollingNumber } from "@/components/ui/RollingNumber";
 
 export function SpeedStepper({
   percent,
@@ -16,7 +17,7 @@ export function SpeedStepper({
     <div
       role="group"
       aria-label="Playback speed"
-      className="flex shrink-0 items-center rounded-full bg-fill"
+      className="flex shrink-0 items-center rounded-full bg-ink/[0.07] dark:bg-ink/[0.11]"
     >
       <Button
         variant="ghost"
@@ -25,12 +26,14 @@ export function SpeedStepper({
         title="Slower"
         disabled={disabled}
         onClick={onSlower}
-        className="hover:bg-track"
       >
         <Minus className="h-4 w-4" />
       </Button>
-      <span className="min-w-11 text-center text-sm font-semibold" aria-live="polite">
-        {percent}%
+      <span
+        className="min-w-11 text-center text-sm font-semibold"
+        aria-live="polite"
+      >
+        <RollingNumber value={percent} format={(v) => `${v}%`} />
       </span>
       <Button
         variant="ghost"
@@ -39,7 +42,6 @@ export function SpeedStepper({
         title="Faster"
         disabled={disabled}
         onClick={onFaster}
-        className="hover:bg-track"
       >
         <Plus className="h-4 w-4" />
       </Button>

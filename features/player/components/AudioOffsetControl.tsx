@@ -2,6 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { RollingNumber } from "@/components/ui/RollingNumber";
 
 interface AudioOffsetControlProps {
   /** Current alignment offset in ms (positive = delay the recording). */
@@ -33,9 +34,11 @@ export function AudioOffsetControl({
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between text-sm leading-5">
         <span>Recording offset</span>
-        <span className="font-semibold">{fmt(offsetMs)}</span>
+        <span className="font-semibold">
+          <RollingNumber value={offsetMs} format={fmt} />
+        </span>
       </div>
-      <div className="grid grid-cols-4 rounded-full bg-fill">
+      <div className="grid grid-cols-4 rounded-full bg-ink/[0.07] dark:bg-ink/[0.11]">
         {NUDGES_MS.map((ms) => (
           <Button
             key={ms}
@@ -43,7 +46,7 @@ export function AudioOffsetControl({
             aria-label={`${Math.abs(ms)} milliseconds ${ms < 0 ? "earlier" : "later"}`}
             disabled={disabled}
             onClick={() => onChange(offsetMs + ms)}
-            className="px-0 text-sm hover:bg-track"
+            className="px-0 text-sm"
           >
             {ms < 0 ? `−${-ms}` : `+${ms}`}
           </Button>
