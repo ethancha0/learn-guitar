@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { Loader2, X } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonVariants } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import {
   AUDIO_SYNC_EVENT,
@@ -125,12 +126,21 @@ export function AlignmentStatus({
           </span>
         </>
       ) : status.kind === "low-confidence" ? (
-        <span>
-          <span className="font-semibold">Timing may drift in places.</span>{" "}
-          <span className="text-ink-muted">
-            The alignment wasn&rsquo;t sure about parts of this song.
+        <>
+          <span className="min-w-0">
+            <span className="font-semibold">Timing may be a beat off in places.</span>{" "}
+            <span className="text-ink-muted">
+              Parts of this song repeat so closely the aligner couldn&rsquo;t be
+              sure.
+            </span>
           </span>
-        </span>
+          <Link
+            href={`/sync-debug/${encodeURIComponent(songId)}`}
+            className={cn(buttonVariants({ variant: "plain", size: "sm" }), "shrink-0")}
+          >
+            Check
+          </Link>
+        </>
       ) : (
         <span className="line-clamp-2 min-w-0" title={status.reason}>
           <span className="font-semibold text-accent">Approximate timing.</span>{" "}

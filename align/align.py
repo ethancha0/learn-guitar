@@ -605,6 +605,12 @@ def diagnose(points, method: str = "dtw:mrmsdtw") -> dict:
     }
 
 
+def unreliable(diag: dict) -> bool:
+    """The path is too unstable to publish (different songs, or arrangements
+    that differ a lot)."""
+    return diag.get("pathStability", 0) < 0.35 or diag.get("residualRmsMs", 0) > 900
+
+
 def parse_anchors(raw: str | None, ref_len: float, rec_len: float):
     """JSON anchors -> SyncToolbox `anchor_pairs` [(ref_sec, rec_sec), ...].
 
@@ -640,7 +646,7 @@ def parse_anchors(raw: str | None, ref_len: float, rec_len: float):
 
 
 def apply_refine(points, method, ref_audio, rec_audio, bars_doc, tempo, anchor_pairs,
-                 score_end, rec_len):
+                 score_end, rec_len, feats=None):
     """Re-decide every beat against the audio (refine.py). Returns
     ``(points, method, report)``; the DTW points unchanged when there is
     nothing to refine."""
@@ -648,19 +654,50 @@ def apply_refine(points, method, ref_audio, rec_audio, bars_doc, tempo, anchor_p
 
     beats = bars_doc.get("beats") or []
     anchors = [{"scoreTime": float(s), "audioTime": float(a)} for s, a in (anchor_pairs or [])]
-    result = refine(ref_audio, rec_audio, beats, tempo or 120.0, points, anchors)
+    ref_feats, rec_feats = feats if feats else (None, None)
+    result = refine(ref_audio, rec_audio, beats, tempo or 120.0, points, anchors,
+                    ref_feats=ref_feats, rec_feats=rec_feats)
     if result is None:
         return points, method, {"refineSkipped": "too few beats inside the recording"}
     beat_s, beat_a, _evidence, report = result
-    refined = [
-        {"scoreTime": round(float(s), 4), "audioTime": round(float(a), 4)}
-        for s, a in zip(beat_s, beat_a)
-    ]
+    refined = with_anchors(
+        [{"scoreTime": round(float(s), 4), "audioTime": round(float(a), 4)}
+         for s, a in zip(beat_s, beat_a)],
+        anchors,
+    )
     if score_end:
         refined = clip_to_score_end(refined, score_end, rec_len)
     if len(refined) < 2:
         return points, method, {"refineSkipped": "refinement left < 2 points"}
     return refined, method + "+refine", report
+
+
+def with_anchors(points: list[dict], anchors: list[dict]) -> list[dict]:
+    """`points` with each manual anchor added as a point of its own, so the
+    curve passes exactly through it. Anchors win: a point that would leave the
+    curve non-increasing next to one is dropped."""
+    if not anchors:
+        return points
+    tagged = [(p["scoreTime"], p["audioTime"], False) for p in points]
+    tagged += [(round(a["scoreTime"], 4), round(a["audioTime"], 4), True) for a in anchors]
+    tagged.sort(key=lambda x: (x[0], not x[2]))
+    anchor_at = [(s, a) for s, a, is_anchor in tagged if is_anchor]
+    out: list[tuple[float, float, bool]] = []
+    for s, a, is_anchor in tagged:
+        if is_anchor:
+            while out and not out[-1][2] and (out[-1][0] >= s - 1e-4 or out[-1][1] >= a - 1e-4):
+                out.pop()
+            if out and (out[-1][0] >= s - 1e-4 or out[-1][1] >= a - 1e-4):
+                continue  # two anchors that disagree on order: keep the first
+            out.append((s, a, True))
+            continue
+        if out and (s <= out[-1][0] + 1e-4 or a <= out[-1][1] + 1e-4):
+            continue
+        nxt = next(((ns, na) for ns, na in anchor_at if ns > s), None)
+        if nxt and a >= nxt[1] - 1e-4:
+            continue
+        out.append((s, a, False))
+    return [{"scoreTime": s, "audioTime": a} for s, a, _ in out]
 
 
 def apply_snap(points, rec_audio, bars_doc, midi_path: str, config: AlignConfig, tempo: float | None):
@@ -799,9 +836,31 @@ def main() -> None:
         if ref_audio.size < SR or rec_audio.size < SR:
             die(args.out, "reference or recording shorter than 1 s", "decode")
 
+        # The four feature passes are independent and spend most of their time
+        # in numpy/scipy code that releases the GIL, so threads run them side
+        # by side: about 30 s -> 16 s for a 4-minute song on 4+ cores.
+        from concurrent.futures import ThreadPoolExecutor
+
+        refine_feats = None
         try:
-            ref_feats = extract_features(ref_audio, config)
-            rec_feats = extract_features(rec_audio, config)
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                ref_job = pool.submit(extract_features, ref_audio, config)
+                rec_job = pool.submit(extract_features, rec_audio, config)
+                refine_jobs = None
+                if args.refine == "on":
+                    from refine import features as refine_features
+
+                    refine_jobs = (
+                        pool.submit(refine_features, ref_audio),
+                        pool.submit(refine_features, rec_audio),
+                    )
+                ref_feats = ref_job.result()
+                rec_feats = rec_job.result()
+                if refine_jobs:
+                    try:
+                        refine_feats = tuple(job.result() for job in refine_jobs)
+                    except Exception:  # noqa: BLE001
+                        refine_feats = None  # refinement retries, or reports why
         except Exception as exc:  # noqa: BLE001
             die(args.out, f"feature extraction failed: {exc}\n{traceback.format_exc()}", "features")
 
@@ -830,12 +889,19 @@ def main() -> None:
             if len(points) < 2:
                 die(args.out, "no alignment points inside the score range", "dtw")
 
+        # Judge DTW on its own before refining. Refinement only searches near
+        # the DTW path, so it can fix beats but not a path that is wrong as a
+        # whole; on one such song (BRB, a recording 1.4% faster than the tab)
+        # it smoothed an unusable path into a plausible-looking wrong one.
+        dtw_diag = diagnose(points, method)
+        dtw_unreliable = unreliable(dtw_diag)
+
         refine_report: dict = {}
-        if args.refine == "on":
+        if args.refine == "on" and not dtw_unreliable:
             try:
                 points, method, refine_report = apply_refine(
                     points, method, ref_audio, rec_audio, bars_doc, tempo, anchor_pairs,
-                    float(score_end) if score_end else None, rec_len,
+                    float(score_end) if score_end else None, rec_len, refine_feats,
                 )
             except Exception as exc:  # noqa: BLE001
                 # The DTW map is still good; keep it rather than fail the run.
@@ -865,7 +931,7 @@ def main() -> None:
                 f"for better accuracy. {message}"
             )
         # Obvious-failure guards: refuse to emit a misleading map.
-        if diag["pathStability"] < 0.35 or diag["residualRmsMs"] > 900:
+        if dtw_unreliable or unreliable(diag):
             status = "failed"
             message = (
                 "Alignment looks unreliable (unstable warping path). The score and "

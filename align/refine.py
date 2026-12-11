@@ -206,10 +206,12 @@ def refine(ref_audio: np.ndarray, rec_audio: np.ndarray, beats: np.ndarray,
         a_a = np.array([a["audioTime"] for a in anchor_list])
         lag_sec = lags * DT
         for k, b in enumerate(beats):
-            near = np.abs(a_s - b) <= beat_sec
-            if not near.any():
+            j = int(np.argmin(np.abs(a_s - b)))
+            if abs(a_s[j] - b) > beat_sec:
                 continue
-            want = float(np.interp(b, a_s, a_a)) - centers[k]
+            # Where this beat sounds if the anchor is right and the tempo
+            # holds for the fraction of a beat between them.
+            want = a_a[j] + (b - a_s[j]) * ratio - centers[k]
             E[k, np.abs(lag_sec - want) > ANCHOR_TOLERANCE_SEC] = -1e3
 
     path = viterbi(E, STEP_COST, JUMP_COST)
