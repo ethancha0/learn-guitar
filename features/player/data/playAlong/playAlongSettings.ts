@@ -9,6 +9,36 @@ import { DEFAULT_STOP_MODE, STOP_MODES, type StopMode } from "./stability";
 
 export type InputChannel = "both" | "left" | "right";
 
+export type PlayerLevel = "beginner" | "intermediate" | "advanced";
+export type PlayStyle = "fingers" | "pick" | "slap";
+export const PLAYER_LEVELS: readonly PlayerLevel[] = ["beginner", "intermediate", "advanced"];
+export const PLAY_STYLES: readonly PlayStyle[] = ["fingers", "pick", "slap"];
+export const GOAL_MAX = 200;
+
+/** "About me", so the coach can fit its advice. Every part is optional. */
+export interface PlayerProfile {
+  level: PlayerLevel | null;
+  style: PlayStyle[];
+  goal: string;
+}
+
+export const EMPTY_PROFILE: PlayerProfile = { level: null, style: [], goal: "" };
+
+export function isEmptyProfile(p: PlayerProfile): boolean {
+  return p.level === null && p.style.length === 0 && p.goal.trim() === "";
+}
+
+export function sanitizeProfile(value: unknown): PlayerProfile {
+  const v = (value && typeof value === "object" ? value : {}) as Partial<PlayerProfile>;
+  return {
+    level: PLAYER_LEVELS.includes(v.level as PlayerLevel) ? (v.level as PlayerLevel) : null,
+    style: Array.isArray(v.style)
+      ? PLAY_STYLES.filter((s) => (v.style as unknown[]).includes(s))
+      : [],
+    goal: typeof v.goal === "string" ? v.goal.slice(0, GOAL_MAX) : "",
+  };
+}
+
 export interface PlayAlongSettings {
   /** `MediaDeviceInfo.deviceId`, or "" for the browser default. */
   deviceId: string;
@@ -23,6 +53,7 @@ export interface PlayAlongSettings {
   timingWindow: TimingWindow;
   /** Show a coaching tip after each run, stop and loop pass. */
   quickTips: boolean;
+  profile: PlayerProfile;
   /**
    * Measured delay per device, milliseconds, from the calibration clicks. It is
    * the whole round trip (output + input), so it replaces the browser's own
@@ -38,6 +69,7 @@ export const DEFAULT_PLAY_ALONG_SETTINGS: PlayAlongSettings = {
   checkNotes: false,
   timingWindow: DEFAULT_TIMING_WINDOW,
   quickTips: true,
+  profile: EMPTY_PROFILE,
   latencyMs: {},
 };
 
@@ -74,6 +106,7 @@ export function sanitizePlayAlongSettings(
       typeof value?.quickTips === "boolean"
         ? value.quickTips
         : DEFAULT_PLAY_ALONG_SETTINGS.quickTips,
+    profile: sanitizeProfile(value?.profile),
     latencyMs,
   };
 }

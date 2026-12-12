@@ -45,12 +45,22 @@ export interface SynthNote {
   durationBeats?: number;
   /** The bar's time signature, e.g. [6, 8]. */
   timeSig?: [number, number];
+  /** Which time through this bar, counting repeats: 1 the first time. */
+  occurrence?: number;
+  /** The written tempo where the note starts, quarter-note BPM. */
+  bpm?: number;
 }
 
 export interface TrackTab {
   notes: SynthNote[];
   /** Number of strings in the track's tuning (6 guitar, 4 bass, …). */
   stringCount: number;
+  /** The track's name in the file, e.g. "Bass". */
+  trackName?: string;
+  /** Bars in the score (not counting repeats). */
+  barCount?: number;
+  /** Each time-signature change, by 1-based bar number. */
+  timeSignatures?: Array<{ fromBar: number; sig: string }>;
 }
 
 // --- extraction --------------------------------------------------------------
@@ -90,6 +100,24 @@ export function buildTempoMap(
     }
   }
   return segments;
+}
+
+/** The tempo in force at `tick`, quarter-note BPM. */
+export function tempoAtTick(segments: TempoSegment[], tick: number, division: number): number {
+  const s = segmentAt(segments, tick);
+  return s ? 60 / (s.secPerTick * division) : 120;
+}
+
+function segmentAt(segments: TempoSegment[], tick: number): TempoSegment | null {
+  if (segments.length === 0) return null;
+  let lo = 0;
+  let hi = segments.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (segments[mid].startTick <= tick) lo = mid;
+    else hi = mid - 1;
+  }
+  return segments[lo];
 }
 
 export function tickToSec(segments: TempoSegment[], tick: number): number {
@@ -141,14 +169,19 @@ export async function extractTrackTab(
   const segments = buildTempoMap(lookupBars, score, midi.division);
 
   const notes: SynthNote[] = [];
+  /** Times each master bar has come round so far, staff by staff. */
+  const seen = new Map<number, number>();
   // Walk PLAYBACK order, not score order: `lookupBars` expands repeats, and its
   // `start` ticks are the same space `buildTempoMap` measures. Iterating
   // `staff.bars` instead would emit each repeated bar once, at its first-pass
   // time, leaving the notes drifting against a bar grid that does expand.
   for (const staff of track.staves) {
+    seen.clear();
     for (const lookupBar of lookupBars) {
       const bar = staff.bars[lookupBar.masterBar?.index ?? -1];
       if (!bar) continue;
+      const occurrence = (seen.get(bar.index) ?? 0) + 1;
+      seen.set(bar.index, occurrence);
       for (const voice of bar.voices) {
         for (const beat of voice.beats) {
           if (beat.isRest) continue;
@@ -179,6 +212,8 @@ export async function extractTrackTab(
                 lookupBar.masterBar?.timeSignatureNumerator ?? 4,
                 lookupBar.masterBar?.timeSignatureDenominator ?? 4,
               ],
+              occurrence,
+              bpm: Math.round(tempoAtTick(segments, startTick, midi.division)),
               // Guitar Pro dynamics run ppp(0)..fff(7).
               velocity: clamp(
                 0.35 + (typeof beat.dynamics === "number" ? beat.dynamics : 5) * 0.08,
@@ -195,7 +230,20 @@ export async function extractTrackTab(
 
   const stringCount =
     track.staves.reduce((n, st) => Math.max(n, st.tuning?.length ?? 0), 0) || 6;
-  return { notes, stringCount };
+  const timeSignatures: Array<{ fromBar: number; sig: string }> = [];
+  for (const mb of score.masterBars) {
+    const sig = `${mb.timeSignatureNumerator}/${mb.timeSignatureDenominator}`;
+    if (timeSignatures[timeSignatures.length - 1]?.sig !== sig) {
+      timeSignatures.push({ fromBar: mb.index + 1, sig });
+    }
+  }
+  return {
+    notes,
+    stringCount,
+    trackName: track.name || undefined,
+    barCount: score.masterBars.length,
+    timeSignatures,
+  };
 }
 
 /**

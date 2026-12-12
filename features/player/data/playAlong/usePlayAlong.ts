@@ -122,6 +122,17 @@ export interface ScoredNote extends ScoreNote {
   beatInBar?: number;
   durationBeats?: number;
   timeSig?: [number, number];
+  /** Which time through this bar, counting repeats. */
+  occurrence?: number;
+  /** Written tempo at the note, quarter-note BPM. */
+  bpm?: number;
+}
+
+/** What the coach needs to know about the part being played. */
+export interface TrackInfo {
+  name: string | null;
+  barCount: number;
+  timeSignatures: Array<{ fromBar: number; sig: string }>;
 }
 
 const MIN_FREQ_FLOOR = 24;
@@ -142,6 +153,7 @@ export function usePlayAlong(a: Args) {
   const [devices, setDevices] = useState<InputDevice[]>([]);
 
   const [notes, setNotes] = useState<ScoredNote[]>([]);
+  const [trackInfo, setTrackInfo] = useState<TrackInfo | null>(null);
   const [bassTrack, setBassTrack] = useState<number | null>(null);
   const [marks, setMarks] = useState<ReadonlyMap<string, NoteResult>>(new Map());
   const [lastResult, setLastResult] = useState<LastResult | null>(null);
@@ -297,13 +309,23 @@ export function usePlayAlong(a: Args) {
             beatInBar: n.beatInBar,
             durationBeats: n.durationBeats,
             timeSig: n.timeSig,
+            occurrence: n.occurrence,
+            bpm: n.bpm,
           });
         });
         setNotes(out);
+        setTrackInfo({
+          name: tab.trackName ?? null,
+          barCount: tab.barCount ?? 0,
+          timeSignatures: tab.timeSignatures ?? [],
+        });
       })
       .catch((err) => {
         console.error("[playAlong] could not read the track", err);
-        if (!cancelled) setNotes([]);
+        if (!cancelled) {
+          setNotes([]);
+          setTrackInfo(null);
+        }
       });
     return () => {
       cancelled = true;
@@ -736,6 +758,7 @@ export function usePlayAlong(a: Args) {
     selectDevice,
     selectChannel,
     notes,
+    trackInfo,
     ready: inputStatus === "live" && notes.length > 0,
     bassTrack,
     marks,

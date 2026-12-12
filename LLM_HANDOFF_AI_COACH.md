@@ -276,11 +276,13 @@ Every route's system prompt starts with this block (`COACH_CORE`), then adds its
 
 ### Route `POST /api/coach/tip`
 
-1. If `isAttemptReport(body)` fails, return 400.
-2. Build the local tip with `quickTipFromAttempt`.
-3. If there is a key, call `TIP_MODEL` with `COACH_CORE` plus: *"Rewrite the draft tip's text so it says precisely what to practise and how. Give 1–4 drills, each tied to a pattern id from the report, or null for a general drill."* Send the report and the local tip's text as context.
-4. If the result passes `isTipText`, merge it with the local `primaryFocus` and `actions`.
-5. Return `{ tip, source: "claude" | "local" }` with status 200.
+*(As built.)* The browser builds the local tip, so the route never rebuilds it from the report.
+
+1. Body: `{ report, draft }`, at most 64 KB (413 beyond). `draft` is the local tip's text plus `primaryFocus`.
+2. If `isAttemptReport(report)` or `isTipDraft(draft)` fails, return 400.
+3. If there is a key, call `TIP_MODEL` with `TIP_SYSTEM` (`COACH_CORE` plus the rewrite brief), sending `{ report, draft }` as JSON.
+4. Return `{ text, source: "claude" }` when the reply passes `isTipText`, otherwise `{ text: null, source: "local" }`, with status 200.
+5. The browser merges the text with its own local focus and buttons (`mergeTipText`), so a reply can never change a button.
 
 ### `useQuickTip(report | null)`
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
@@ -13,8 +13,26 @@ import {
 } from "@/features/player/data/playAlong/coach";
 import { midiName } from "@/features/player/data/playAlong/describe";
 import { findPatterns } from "@/features/player/data/playAlong/patterns";
-import type { Summary } from "@/features/player/data/playAlong/playAlongSession";
-import type { ScoredNote, StopInfo } from "@/features/player/data/playAlong/usePlayAlong";
+import type { Summary, TimingWindow } from "@/features/player/data/playAlong/playAlongSession";
+import type { PlayerProfile } from "@/features/player/data/playAlong/playAlongSettings";
+import {
+  buildAttemptReport,
+  type RecentAttempt,
+  type ReportContext,
+} from "@/features/player/data/playAlong/report";
+import type { ScoredNote, StopInfo, TrackInfo } from "@/features/player/data/playAlong/usePlayAlong";
+import { useQuickTip, type TipSource } from "@/features/player/data/playAlong/useQuickTip";
+
+/** What the coach tells Claude about the song and setup, beyond the attempt. */
+export interface CoachContext {
+  songId: string;
+  song: { title: string; artist: string };
+  track: TrackInfo | null;
+  sync: ReportContext["sync"];
+  timingWindow: TimingWindow;
+  latencyCalibrated: boolean;
+  profile: PlayerProfile;
+}
 
 interface StopActions {
   retrySlower: (i: StopInfo) => void;
@@ -39,6 +57,7 @@ export function CoachCard({
   quickTips,
   countInEnabled,
   diagOpen,
+  coach,
   onOpenSetup,
   onAction,
 }: {
@@ -52,17 +71,53 @@ export function CoachCard({
   countInEnabled: boolean;
   /** The sync diagnostics panel is open on the right: keep clear of it. */
   diagOpen: boolean;
+  coach: CoachContext;
   onOpenSetup: () => void;
   onAction: (a: CoachAction) => void;
 }) {
-  const tip = useMemo<QuickTip | null>(() => {
-    if (!attempt || !quickTips || !isCoachable(attempt)) return null;
-    const patterns = findPatterns(notes, attempt.results, {
-      rate: attempt.playbackSpeedPercent / 100,
-      tuning,
-    });
-    return quickTipFromAttempt({ attempt, patterns, checkNotes, countInEnabled });
-  }, [attempt, quickTips, notes, tuning, checkNotes, countInEnabled]);
+  const patterns = useMemo(
+    () =>
+      attempt && quickTips && isCoachable(attempt)
+        ? findPatterns(notes, attempt.results, {
+            rate: attempt.playbackSpeedPercent / 100,
+            tuning,
+          })
+        : null,
+    [attempt, quickTips, notes, tuning],
+  );
+  const localTip = useMemo<QuickTip | null>(
+    () =>
+      attempt && patterns
+        ? quickTipFromAttempt({ attempt, patterns, checkNotes, countInEnabled })
+        : null,
+    [attempt, patterns, checkNotes, countInEnabled],
+  );
+  const buildReport = useCallback(
+    (a: Attempt, recent: readonly RecentAttempt[]) =>
+      coach.track && patterns
+        ? buildAttemptReport(a, {
+            song: coach.song,
+            track: { ...coach.track, tuning: tuning ?? [] },
+            notes,
+            patterns,
+            profile: coach.profile,
+            sync: coach.sync,
+            checkNotes,
+            timingWindow: coach.timingWindow,
+            latencyCalibrated: coach.latencyCalibrated,
+            countInEnabled,
+            recent,
+          })
+        : null,
+    [coach, patterns, tuning, notes, checkNotes, countInEnabled],
+  );
+  const { tip, source, pending } = useQuickTip({
+    songId: coach.songId,
+    attempt,
+    local: localTip,
+    enabled: quickTips,
+    buildReport,
+  });
 
   // Open on desktop; on a phone it starts as a pill so the score stays visible.
   const [collapsed, setCollapsed] = useState(
@@ -161,8 +216,15 @@ export function CoachCard({
                 onAction={onAction}
               />
             )}
-            {tip && view !== "loop_pass" && <TipView tip={tip} onAction={onAction} />}
-            {view === "loop_pass" && tip && <TipView tip={tip} onAction={onAction} compact />}
+            {tip && (
+              <TipView
+                tip={tip}
+                source={source}
+                pending={pending}
+                onAction={onAction}
+                compact={view === "loop_pass"}
+              />
+            )}
           </div>
         </section>
       )}
@@ -260,10 +322,15 @@ function ResultsView({
 
 function TipView({
   tip,
+  source,
+  pending,
   onAction,
   compact = false,
 }: {
   tip: QuickTip;
+  source: TipSource;
+  /** Claude is still reviewing the run; the local tip shows meanwhile. */
+  pending: boolean;
   onAction: (a: CoachAction) => void;
   compact?: boolean;
 }) {
@@ -271,8 +338,12 @@ function TipView({
   return (
     <div className="flex flex-col gap-3">
       <div>
-        <span className="text-[12px] font-semibold uppercase tracking-[0.04em] text-accent">
+        {/* One line whatever its state, so the tip below never jumps. */}
+        <span className="block text-[12px] font-semibold uppercase tracking-[0.04em] text-accent">
           Quick tip
+          <span className="font-medium normal-case tracking-normal text-ink-muted">
+            {pending ? " · Reviewing your run…" : source === "local" ? " · offline" : ""}
+          </span>
         </span>
         <h3 className="mt-0.5 text-[17px] font-semibold leading-[22px]">{tip.headline}</h3>
         <p className="mt-1 text-[14px] leading-[20px] text-ink-muted">{tip.summary}</p>

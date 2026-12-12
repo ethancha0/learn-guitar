@@ -98,7 +98,7 @@ import { Mixer, type MixerTrack } from "./Mixer";
 import { PlayAlongOverlay } from "./playAlong/PlayAlongOverlay";
 import { PlayAlongSetupDialog } from "./playAlong/PlayAlongSetupDialog";
 import { PlayAlongStrip } from "./playAlong/PlayAlongStrip";
-import { CoachCard } from "./playAlong/CoachCard";
+import { CoachCard, type CoachContext } from "./playAlong/CoachCard";
 import type { CoachAction } from "@/features/player/data/playAlong/coach";
 import { usePlayAlong } from "@/features/player/data/playAlong/usePlayAlong";
 import { LoopControl } from "./LoopControl";
@@ -223,6 +223,8 @@ interface AlphaTabPlayerProps {
   onScoreMeta?: (meta: ScoreMeta) => void;
   /** What the song bar says. */
   heading: { title: string; subtitle: string; mobileSubtitle?: string };
+  /** The song's own title and artist, for the coach. */
+  songInfo?: { title: string; artist: string };
   /**
    * A bar range to loop as soon as the score is ready — e.g. "Loop bars
    * 13–16" from a rhythm-practice run summary. Applied once, on the first
@@ -252,6 +254,7 @@ export function AlphaTabPlayer({
   tabData,
   onScoreMeta,
   heading,
+  songInfo,
   initialLoopRange,
 }: AlphaTabPlayerProps) {
   // Held in a ref so a new callback identity from the parent can't restart the
@@ -1466,6 +1469,23 @@ export function AlphaTabPlayer({
     showTrack: (index) => selectTrack(index),
   });
 
+  const coachContext = useMemo<CoachContext>(
+    () => ({
+      songId,
+      song: { title: songInfo?.title ?? heading.title, artist: songInfo?.artist ?? "" },
+      track: pa.trackInfo,
+      sync: syncMap?.diagnostics
+        ? { method: syncMap.diagnostics.method, suspectRegions: syncMap.diagnostics.suspectRegions }
+        : null,
+      timingWindow: pa.settings.timingWindow,
+      latencyCalibrated: pa.settings.latencyMs[pa.deviceKey()] !== undefined,
+      profile: pa.settings.profile,
+    }),
+    // deviceKey reads the live device; the settings object changes when it does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [songId, songInfo?.title, songInfo?.artist, heading.title, pa.trackInfo, syncMap, pa.settings],
+  );
+
   /** A coach button: only ever runs on the player's click. */
   const handleCoachAction = (action: CoachAction) => {
     switch (action.type) {
@@ -1984,6 +2004,7 @@ export function AlphaTabPlayer({
             quickTips={pa.settings.quickTips}
             countInEnabled={countInEnabled}
             diagOpen={diagEnabled && diagOpen}
+            coach={coachContext}
             onOpenSetup={() => {
               pa.stopActions.dismiss();
               setSetupOpen(true);
