@@ -356,6 +356,26 @@ export function PlayAlongSetupDialog({
           />
         </section>
 
+        <section className="flex flex-col gap-3">
+          <div>
+            <h3 className="text-[17px] font-semibold">Quick tips</h3>
+            <p className="mt-1 text-sm leading-5 text-ink-muted">
+              {pa.settings.quickTips
+                ? "After each run, stop and loop, the coach says what to practise next."
+                : "Results only, no coaching tips."}
+            </p>
+          </div>
+          <Segmented
+            label="Quick tips after each run"
+            value={pa.settings.quickTips ? "on" : "off"}
+            options={[
+              { id: "on", label: "On" },
+              { id: "off", label: "Off" },
+            ]}
+            onChange={(v) => pa.updateSettings({ quickTips: v === "on" })}
+          />
+        </section>
+
         <DialogFooter className="border-t border-rule pt-5">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel

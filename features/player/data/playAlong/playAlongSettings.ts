@@ -21,6 +21,8 @@ export interface PlayAlongSettings {
   checkNotes: boolean;
   /** How far off the beat still counts as perfect, good, or a hit at all. */
   timingWindow: TimingWindow;
+  /** Show a coaching tip after each run, stop and loop pass. */
+  quickTips: boolean;
   /**
    * Measured delay per device, milliseconds, from the calibration clicks. It is
    * the whole round trip (output + input), so it replaces the browser's own
@@ -35,6 +37,7 @@ export const DEFAULT_PLAY_ALONG_SETTINGS: PlayAlongSettings = {
   stopMode: DEFAULT_STOP_MODE,
   checkNotes: false,
   timingWindow: DEFAULT_TIMING_WINDOW,
+  quickTips: true,
   latencyMs: {},
 };
 
@@ -67,6 +70,10 @@ export function sanitizePlayAlongSettings(
     timingWindow: TIMING_WINDOWS.includes(value?.timingWindow as TimingWindow)
       ? (value!.timingWindow as TimingWindow)
       : DEFAULT_PLAY_ALONG_SETTINGS.timingWindow,
+    quickTips:
+      typeof value?.quickTips === "boolean"
+        ? value.quickTips
+        : DEFAULT_PLAY_ALONG_SETTINGS.quickTips,
     latencyMs,
   };
 }

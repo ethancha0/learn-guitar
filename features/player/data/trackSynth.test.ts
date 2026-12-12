@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildTempoMap, tickToSec } from "./trackSynth";
+import { buildTempoMap, extractTrackTab, readScoreTempo, tickToSec } from "./trackSynth";
 
 const DIVISION = 960; // ticks per quarter note (alphaTab default)
 
@@ -77,5 +78,32 @@ describe("buildTempoMap / tickToSec", () => {
 
   it("returns 0 for an empty score", () => {
     expect(tickToSec([], 1000)).toBe(0);
+  });
+});
+
+describe("extractTrackTab note metadata (monster.gp fixture)", () => {
+  const bytes = () =>
+    new Uint8Array(readFileSync(new URL("../../../align/fixtures/monster/monster.gp", import.meta.url)));
+
+  it("places every note in its bar with its length and time signature", async () => {
+    const tab = await extractTrackTab(bytes(), 2); // the bass part
+    expect(tab.stringCount).toBe(4);
+    const first = tab.notes[0];
+    expect(first.beatInBar).toBe(0);
+    expect(first.durationBeats).toBe(0.5);
+    expect(first.timeSig).toEqual([4, 4]);
+    for (const n of tab.notes) {
+      expect(n.beatInBar).toBeGreaterThanOrEqual(0);
+      expect(n.beatInBar).toBeLessThan(4);
+      expect(n.durationBeats).toBeGreaterThan(0);
+    }
+  });
+
+  it("reads the score's tempo for the library", async () => {
+    expect(await readScoreTempo(bytes())).toBe(170);
+  });
+
+  it("returns null for bytes that are not a tab", async () => {
+    expect(await readScoreTempo(new Uint8Array([1, 2, 3, 4]))).toBeNull();
   });
 });

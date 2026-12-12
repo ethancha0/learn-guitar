@@ -98,8 +98,8 @@ import { Mixer, type MixerTrack } from "./Mixer";
 import { PlayAlongOverlay } from "./playAlong/PlayAlongOverlay";
 import { PlayAlongSetupDialog } from "./playAlong/PlayAlongSetupDialog";
 import { PlayAlongStrip } from "./playAlong/PlayAlongStrip";
-import { ResultsSheet } from "./playAlong/ResultsSheet";
-import { StopSheet } from "./playAlong/StopSheet";
+import { CoachCard } from "./playAlong/CoachCard";
+import type { CoachAction } from "@/features/player/data/playAlong/coach";
 import { usePlayAlong } from "@/features/player/data/playAlong/usePlayAlong";
 import { LoopControl } from "./LoopControl";
 import { SpeedStepper } from "./SpeedStepper";
@@ -1465,6 +1465,31 @@ export function AlphaTabPlayer({
     },
     showTrack: (index) => selectTrack(index),
   });
+
+  /** A coach button: only ever runs on the player's click. */
+  const handleCoachAction = (action: CoachAction) => {
+    switch (action.type) {
+      case "set_speed":
+        pa.setPracticeSpeed(action.speedPercent);
+        break;
+      case "loop_bars":
+        pa.dismissEnd();
+        applyLoopRange({ startBar: action.fromBar, endBar: action.toBar });
+        setLooping(true);
+        if (apiRef.current) apiRef.current.isLooping = true;
+        break;
+      case "enable_count_in":
+        if (!countInEnabled) toggleCountIn();
+        break;
+      case "adjust_timing":
+        pa.adjustTimingBy(action.offsetMs);
+        break;
+      case "retry":
+        pa.dismissEnd();
+        stop();
+        break;
+    }
+  };
   // Release the input once play along is off and the setup is closed.
   useEffect(() => {
     if (!playAlongOn && !setupOpen && pa.inputStatus === "live") void pa.closeInput();
@@ -1947,6 +1972,25 @@ export function AlphaTabPlayer({
             <div className="md:hidden">{scrubber}</div>
           </div>
         </div>
+
+        {playAlongOn && (
+          <CoachCard
+            attempt={pa.attempt}
+            stop={pa.stop}
+            stopActions={pa.stopActions}
+            notes={pa.notes}
+            tuning={tuningMidi}
+            checkNotes={pa.settings.checkNotes}
+            quickTips={pa.settings.quickTips}
+            countInEnabled={countInEnabled}
+            diagOpen={diagEnabled && diagOpen}
+            onOpenSetup={() => {
+              pa.stopActions.dismiss();
+              setSetupOpen(true);
+            }}
+            onAction={handleCoachAction}
+          />
+        )}
       </div>
 
       <AnimatePresence>
@@ -2022,28 +2066,6 @@ export function AlphaTabPlayer({
         onStart={() => {
           setSetupOpen(false);
           setPlayAlongOn(true);
-        }}
-      />
-      <StopSheet
-        info={pa.stop}
-        actions={pa.stopActions}
-        onOpenSetup={() => {
-          pa.stopActions.dismiss();
-          setSetupOpen(true);
-        }}
-      />
-      <ResultsSheet
-        summary={pa.endSummary}
-        onClose={pa.dismissEnd}
-        onLoop={(from, to) => {
-          pa.dismissEnd();
-          applyLoopRange({ startBar: from, endBar: to });
-          setLooping(true);
-          if (apiRef.current) apiRef.current.isLooping = true;
-        }}
-        onAgain={() => {
-          pa.dismissEnd();
-          stop();
         }}
       />
 

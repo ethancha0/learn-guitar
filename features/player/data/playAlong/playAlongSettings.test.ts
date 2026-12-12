@@ -37,6 +37,14 @@ describe("play along settings", () => {
     ).toMatchObject({ checkNotes: false, timingWindow: "relaxed" });
   });
 
+  it("has quick tips on by default and keeps a saved choice", () => {
+    expect(DEFAULT_PLAY_ALONG_SETTINGS.quickTips).toBe(true);
+    expect(sanitizePlayAlongSettings({ quickTips: false }).quickTips).toBe(false);
+    expect(sanitizePlayAlongSettings({ quickTips: "no" } as never).quickTips).toBe(true);
+    // Settings saved before quick tips existed get the default.
+    expect(sanitizePlayAlongSettings({ checkNotes: true }).quickTips).toBe(true);
+  });
+
   it("replaces junk with defaults", () => {
     const s = sanitizePlayAlongSettings({ channel: "middle", stopMode: "brutal" } as never);
     expect(s).toEqual(DEFAULT_PLAY_ALONG_SETTINGS);
@@ -55,6 +63,7 @@ describe("play along settings", () => {
       stopMode: "strict",
       checkNotes: false,
       timingWindow: "relaxed",
+      quickTips: true,
       latencyMs: { abc: 23, huge: 500 },
     });
   });

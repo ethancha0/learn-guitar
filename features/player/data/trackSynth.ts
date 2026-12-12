@@ -39,6 +39,12 @@ export interface SynthNote {
    * one position.
    */
   pos?: { bar: number; voice: number; beat: number };
+  /** Onset within its bar, in quarter notes from the bar start. */
+  beatInBar?: number;
+  /** Written length, in quarter notes. */
+  durationBeats?: number;
+  /** The bar's time signature, e.g. [6, 8]. */
+  timeSig?: [number, number];
 }
 
 export interface TrackTab {
@@ -167,6 +173,12 @@ export async function extractTrackTab(
                 voice: voice.index,
                 beat: beat.index,
               },
+              beatInBar: beat.playbackStart / midi.division,
+              durationBeats: beat.playbackDuration / midi.division,
+              timeSig: [
+                lookupBar.masterBar?.timeSignatureNumerator ?? 4,
+                lookupBar.masterBar?.timeSignatureDenominator ?? 4,
+              ],
               // Guitar Pro dynamics run ppp(0)..fff(7).
               velocity: clamp(
                 0.35 + (typeof beat.dynamics === "number" ? beat.dynamics : 5) * 0.08,
@@ -184,6 +196,24 @@ export async function extractTrackTab(
   const stringCount =
     track.staves.reduce((n, st) => Math.max(n, st.tuning?.length ?? 0), 0) || 6;
   return { notes, stringCount };
+}
+
+/**
+ * The score's opening tempo in BPM, or null if the file cannot be read. Used at
+ * import so the library shows the song's real tempo instead of a placeholder.
+ */
+export async function readScoreTempo(gpBytes: Uint8Array): Promise<number | null> {
+  try {
+    const alphaTab = await import("@coderline/alphatab");
+    const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(
+      gpBytes,
+      new alphaTab.Settings(),
+    );
+    const bpm = Math.round(score.tempo);
+    return Number.isFinite(bpm) && bpm > 0 ? bpm : null;
+  } catch {
+    return null;
+  }
 }
 
 // --- playback ----------------------------------------------------------------
